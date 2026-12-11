@@ -1,5 +1,5 @@
 import { LogOutIcon, Stethoscope } from "lucide-react";
-import React, { useState } from "react";
+import React from "react";
 import { Link } from "react-router-dom";
 import { useCurrentPage } from "../store/useCurrentPage";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +16,10 @@ const Header = () => {
 
   const { mutate: logoutMutation } = useMutation({
     mutationFn: logoutUser,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["authUser"] }),
+    onSuccess: () => {
+      queryClient.clear();
+      queryClient.invalidateQueries({ queryKey: ["authUser"] });
+    },
   });
 
   // const handleLogout = () => {
@@ -42,12 +45,6 @@ const Header = () => {
               label: "Report Scanner",
               page: "report-scanner",
             },
-            {
-              id: "symptom-checker",
-              label: "Symptom Checker",
-              page: "symptom-checker",
-            },
-            { id: "alternatives", label: "Alternatives", page: "alternatives" },
             { id: "myHistory", label: "My History", page: "my-history" }
           ].map((nav) => (
             <Link
@@ -71,13 +68,22 @@ const Header = () => {
         </nav>
         <div className="flex items-center space-x-4">
           <span className="text-sm">🌐 EN</span>
-          <img
-            src={user.profilePicture}
-            alt={user.fullName}
-            className="w-8 h-8 rounded-full object-cover"
-          />
+          {user?.profilePicture ? (
+            <img
+              src={user.profilePicture}
+              alt={user.fullName}
+              className="w-8 h-8 rounded-full object-cover"
+            />
+          ) : (
+            <span
+              className="w-8 h-8 rounded-full bg-white/30 flex items-center justify-center text-sm font-semibold"
+              title={user?.fullName}
+            >
+              {user?.fullName?.charAt(0)?.toUpperCase() || "?"}
+            </span>
+          )}
 
-          <button className="btn btn-ghost btn-circle" onClick={logoutMutation}>
+          <button className="btn btn-ghost btn-circle" onClick={() => logoutMutation()}>
             <LogOutIcon className="h-6 w-6 text-base-content " />
           </button>
         </div>

@@ -1,10 +1,10 @@
-import { DollarSign, FileText, Pill, Stethoscope } from 'lucide-react'
-import React, { useState } from 'react'
+import { FileText, Pill } from 'lucide-react'
+import React from 'react'
 import { Link } from 'react-router-dom'
 import { useCurrentPage } from '../store/useCurrentPage';
 
 const HomePage = () => {
-  const {currentPage,setCurrentPage} = useCurrentPage();
+  const {setCurrentPage} = useCurrentPage();
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900">
       <div className="container mx-auto px-6 py-16">
@@ -30,20 +30,6 @@ const HomePage = () => {
               description: 'Upload medical reports and get easy-to-understand explanations with highlighted key values and recommendations.',
               color: 'from-green-400 to-green-600',
               page: 'report-scanner'
-            },
-            {
-              icon: Stethoscope,
-              title: 'Symptom Checker',
-              description: 'Describe your symptoms and get preliminary assessments with recommendations for next steps and care.',
-              color: 'from-red-400 to-red-600',
-              page: 'symptom-checker'
-            },
-            {
-              icon: DollarSign,
-              title: 'Affordable Alternatives',
-              description: 'Find cheaper generic alternatives for expensive medicines while ensuring the same therapeutic effect.',
-              color: 'from-green-500 to-green-700',
-              page: 'alternatives'
             }
           ].map((tool, index) => (
             <Link to={`/${tool.page}`} onClick={() => setCurrentPage(tool.page)} key={index}>

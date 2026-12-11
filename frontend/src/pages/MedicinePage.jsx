@@ -1,9 +1,9 @@
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState } from "react";
+import { useAuthUser } from "../hooks/useAuthUser";
 // Assuming fetchMetricsData is still defined for possible future use or cleanup.
 import {
   predictMedicineFromImage,
   predictMedicineFromText,
-  fetchMetricsData,
 } from "../lib/api";
 import {
   Camera,
@@ -29,21 +29,8 @@ import {
 
 // --- Configuration ---
 // Assuming your metrics dashboard runs on port 8502 (the default for the second Streamlit app)
-const METRICS_DASHBOARD_URL = "http://localhost:8502";
+const METRICS_DASHBOARD_URL = import.meta.env.VITE_METRICS_DASHBOARD_URL || "";
 const LOW_DQR_THRESHOLD = 0.5;
-
-// Helper function to format metric values
-const formatMetric = (value, type = "number") => {
-  if (type === "percent") return `${value.toFixed(1)} %`;
-  if (type === "time") return `${value.toFixed(2)} s`;
-  if (type === "dqr") return `${value.toFixed(2)}`;
-  return value.toLocaleString();
-};
-
-// Component to display a single metric (KPI Box) - KEPT FOR REFERENCE, NOT USED IN FINAL UI
-const MetricBox = ({ title, value, unit, delta, deltaColor = "normal" }) => {
-  // ... (MetricBox logic remains the same, but it is not rendered in the final component)
-};
 
 // Collapsible Section Component (Code remains the same)
 const Section = ({ title, icon, data, expanded, toggle }) => (
@@ -85,7 +72,8 @@ const MedicinePage = () => {
   const fileInputRef = useRef(null);
   const [file, setFile] = useState(null);
   const [result, setResult] = useState(null);
-  const [scanId, setScanId] = useState(null);
+  const { authUser } = useAuthUser();
+  const isAdmin = authUser?.role === "admin";
   const [loading, setLoading] = useState(false);
   const [manualQuery, setManualQuery] = useState("");
   const [expandedSections, setExpandedSections] = useState({
@@ -109,7 +97,6 @@ const MedicinePage = () => {
     if (selectedFile) {
       setFile(selectedFile);
       setResult(null);
-      setScanId(null);
     }
   };
 
@@ -126,10 +113,8 @@ const MedicinePage = () => {
     try {
       const res = await predictMedicineFromImage(formData);
 
-      if (res.success) {
+      if (res?.success) {
         setResult(res.result || res.data);
-        const idFromBackend = res.scan_id || "temp_" + Date.now();
-        setScanId(idFromBackend);
       } else {
         alert("No medicine detected. Try again.");
       }
@@ -145,14 +130,11 @@ const MedicinePage = () => {
     if (!manualQuery.trim()) return alert("Please enter a medicine name.");
     setLoading(true);
     setResult(null);
-    setScanId(null);
 
     try {
       const res = await predictMedicineFromText(manualQuery);
-      if (res.success) {
+      if (res?.success) {
         setResult(res.result || res.data);
-        const manualId = res.scan_id || "manual_search_" + Date.now();
-        setScanId(manualId);
       } else {
         alert("No matching medicine found.");
       }
@@ -162,18 +144,6 @@ const MedicinePage = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  // Function to open Streamlit Chatbot (Code remains the same)
-  const handleOpenChatbot = () => {
-    const userId = localStorage.getItem("user_id") || "guest_user";
-    let chatUrl = `http://localhost:8501/?user_id=${userId}`;
-
-    if (scanId) {
-      chatUrl += `&scan_id=${scanId}`;
-    }
-
-    window.open(chatUrl, "_blank");
   };
 
   // NEW: Function to open Streamlit Metrics Dashboard
@@ -187,7 +157,6 @@ const MedicinePage = () => {
     setResult(null);
     setFile(null);
     setManualQuery("");
-    setScanId(null);
   };
 
   const LoadingSkeleton = () => (
@@ -255,7 +224,6 @@ const MedicinePage = () => {
                     onClick={() => {
                       setFile(null);
                       setResult(null);
-                      setScanId(null);
                     }}
                     className="bg-gradient-to-r from-red-500 to-red-600 text-white px-8 py-3 rounded-xl hover:from-red-600 hover:to-red-700 font-semibold flex items-center justify-center"
                   >
@@ -384,18 +352,8 @@ const MedicinePage = () => {
 
               {/* Action Buttons */}
               <div className="space-y-3">
-                {/* Chatbot Button */}
-                {scanId && (
-                  <button
-                    onClick={handleOpenChatbot}
-                    className="w-full bg-gradient-to-r from-teal-500 to-emerald-600 text-white px-6 py-3 rounded-xl hover:from-teal-600 hover:to-emerald-700 font-semibold flex items-center justify-center shadow-lg transform hover:scale-[1.01] transition-all"
-                  >
-                    <Bot className="h-6 w-6 mr-2" />
-                    Chat with AI Assistant about this Medicine
-                  </button>
-                )}
-
-                {/* NEW: Metrics Dashboard Button */}
+                {/* Metrics dashboard is an admin-only monitoring tool */}
+                {isAdmin && METRICS_DASHBOARD_URL && (
                 <button
                   onClick={handleOpenMetricsDashboard}
                   className="w-full bg-gradient-to-r from-yellow-500 to-orange-600 text-white px-6 py-3 rounded-xl hover:from-yellow-600 hover:to-orange-700 font-semibold flex items-center justify-center shadow-lg transform hover:scale-[1.01] transition-all"
@@ -403,6 +361,7 @@ const MedicinePage = () => {
                   <BarChart className="h-6 w-6 mr-2" />
                   View Pipeline Performance Metrics
                 </button>
+                )}
 
                 <button
                   onClick={handleDownloadPDF}
@@ -436,16 +395,6 @@ const MedicinePage = () => {
                    as we are now linking to the external Streamlit page. */}
       </div>
 
-      {/* Floating Action Button (FAB) for Chat (Code remains the same) */}
-      {result && scanId && (
-        <button
-          onClick={handleOpenChatbot}
-          className="fixed bottom-8 right-8 bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-full shadow-2xl border-2 border-blue-400/50 animate-bounce hover:animate-none transition-all z-50"
-          title="Chat about this medicine"
-        >
-          <MessageSquareText className="h-8 w-8" />
-        </button>
-      )}
     </div>
   );
 };

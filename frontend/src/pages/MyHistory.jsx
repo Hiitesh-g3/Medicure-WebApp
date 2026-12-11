@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import axios from "axios";
 import { fetchPredictionHistory } from "../lib/api";
 
 const MyHistory = () => {
@@ -10,8 +9,7 @@ const MyHistory = () => {
     const fetchHistory = async () => {
       try {
         const res = await fetchPredictionHistory();
-        console.log(res.data);
-        setHistory(res.data);
+        setHistory(res?.data || []);
       } catch (err) {
         console.error("❌ Failed to load history:", err);
       } finally {
@@ -20,8 +18,6 @@ const MyHistory = () => {
     };
     fetchHistory();
   }, []);
-
-  console.log(history);
 
   if (loading) return <p className="text-center mt-5 text-gray-500">Loading history...</p>;
 
@@ -40,11 +36,7 @@ const MyHistory = () => {
             <p><strong>Date:</strong> {new Date(item.timestamp).toLocaleString()}</p>
 
             {item.inputType === "image" && (
-              <img
-                src={`http://localhost:3001/uploads/${item.inputValue}`}
-                alt="Medicine"
-                className="w-32 mt-2 rounded"
-              />
+              <p><strong>File:</strong> {item.inputValue}</p>
             )}
 
             <details className="mt-2">

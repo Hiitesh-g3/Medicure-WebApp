@@ -1,7 +1,7 @@
 import React from "react";
 import Header from "./Header";
 
-const Layout = ({ children, showSidebar = false }) => {
+const Layout = ({ children }) => {
   return (
     <div className="min-h-screen">
       <div className="flex">

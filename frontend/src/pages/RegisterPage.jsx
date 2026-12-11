@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import { API_BASE_URL, axiosInstance } from "../lib/axios";
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 function RegisterPage({ onSwitchToLogin }) {
@@ -8,6 +10,7 @@ function RegisterPage({ onSwitchToLogin }) {
       password: '',
       confirmPassword: ''
     });
+    const queryClient = useQueryClient();
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   
@@ -19,18 +22,28 @@ function RegisterPage({ onSwitchToLogin }) {
       }));
     };
   
-    const handleRegister = () => {
-      console.log('Register attempt:', formData);
-      // Add your registration logic here
+    const handleRegister = async () => {
+      if (!formData.name || !formData.email || !formData.password || !formData.confirmPassword) {
+        alert('Please fill in all fields.');
+        return;
+      }
+      try {
+        await axiosInstance.post('/auth/register', {
+          fullName: formData.name,
+          email: formData.email,
+          password: formData.password,
+          confirmPassword: formData.confirmPassword,
+        });
+        // the session cookie is set; reloading the auth state redirects to the app
+        await queryClient.invalidateQueries({ queryKey: ['authUser'] });
+      } catch (error) {
+        alert(error.response?.data?.message || 'Registration failed. Please try again.');
+      }
     };
   
-    const handleGoogleSignUp = () => {
-      console.log('Google Sign-up placeholder');
-      // Add your Google sign-up logic here
-    };
 
     const loginWithGoogle = () => {
-      window.location.href = "http://localhost:3001/auth/google";
+      window.location.href = `${API_BASE_URL}/auth/google`;
     }
   
     return (

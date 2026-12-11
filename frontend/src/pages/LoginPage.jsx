@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { API_BASE_URL } from "../lib/axios";
 import { Link } from 'react-router-dom';
 
 function LoginPage({ onSwitchToRegister }) {
@@ -23,7 +24,7 @@ function LoginPage({ onSwitchToRegister }) {
       }
     
       try {
-        const response = await fetch("http://localhost:3001/api/auth/login", {
+        const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -42,7 +43,6 @@ function LoginPage({ onSwitchToRegister }) {
           return;
         }
     
-        console.log("✅ Login successful:", data);
         alert("Login successful!");
         window.location.href = "/"; // redirect after successful login
       } catch (error) {
@@ -52,13 +52,9 @@ function LoginPage({ onSwitchToRegister }) {
     };
     
   
-    const handleGoogleSignIn = () => {
-      console.log('Google Sign-in placeholder');
-      // Add your Google sign-in logic here
-    };
 
     const loginWithGoogle = () => {
-      window.location.href = "http://localhost:3001/auth/google";
+      window.location.href = `${API_BASE_URL}/auth/google`;
     }
   
     return (
