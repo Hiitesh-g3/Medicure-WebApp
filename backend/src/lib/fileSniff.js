@@ -11,3 +11,12 @@ export function sniffImage(buf) {
     return { mime: "image/webp", ext: ".webp" };
   return null;
 }
+
+export const isPdf = (buf) => Boolean(buf) && buf.length > 8 && buf.subarray(0, 5).toString("latin1") === "%PDF-";
+
+/** Report uploads: PDF, JPG or PNG, judged by content. */
+export function sniffReport(buf) {
+  if (isPdf(buf)) return { mime: "application/pdf", ext: ".pdf" };
+  const img = sniffImage(buf);
+  return img && img.mime !== "image/webp" ? img : null;
+}

@@ -10,8 +10,9 @@ let mlServer;
 let redisProc;
 let workers = [];
 export const mlCalls = [];
+export const mlRequests = [];
 // tweak per test: fail the next N ML calls with `status`, or delay every reply
-export const mlBehavior = { failTimes: 0, status: 500, delayMs: 0 };
+export const mlBehavior = { failTimes: 0, status: 500, delayMs: 0, path: null };
 
 const freePort = () =>
   new Promise((resolve) => {
@@ -42,31 +43,55 @@ export async function startInfra({ withWorkers = true } = {}) {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", async () => {
-      mlCalls.push({ headers: req.headers });
-      if (req.headers["x-internal-token"] !== process.env.ML_INTERNAL_TOKEN) {
-        res.writeHead(401).end("{}");
-        return;
-      }
+      const raw = Buffer.concat(chunks);
+      const send = (status, body) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (req.headers["x-internal-token"] !== process.env.ML_INTERNAL_TOKEN) return send(401, {});
+      const path = req.url.split("?")[0];
+      const json = () => {
+        try {
+          return JSON.parse(raw.toString() || "{}");
+        } catch {
+          return {};
+        }
+      };
+      const record = { method: req.method, path, headers: req.headers, body: req.headers["content-type"]?.includes("json") ? json() : raw };
+      mlRequests.push(record);
+
+      if (path === "/analyze-image") mlCalls.push({ headers: req.headers });
       if (mlBehavior.delayMs) await new Promise((r) => setTimeout(r, mlBehavior.delayMs));
-      if (mlBehavior.failTimes > 0) {
+      if (mlBehavior.failTimes > 0 && (mlBehavior.path ? mlBehavior.path === path : true)) {
         mlBehavior.failTimes -= 1;
-        res.writeHead(mlBehavior.status, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ detail: "simulated failure" }));
-        return;
+        return send(mlBehavior.status, { detail: "simulated failure" });
       }
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(
-        JSON.stringify({
+
+      if (path === "/analyze-image") {
+        return send(200, {
           success: true,
           scan_id: "ml-scan-1",
           data: {
             ai_confidence: 0.9,
-            ai_parsed: {
-              medicines: [{ brand_name: "Calpol", generic_name: "Paracetamol", uses: "Fever" }],
-            },
+            ai_parsed: { medicines: [{ brand_name: "Calpol", generic_name: "Paracetamol", uses: "Fever" }] },
           },
-        })
-      );
+        });
+      }
+      if (path === "/reports/ingest") return send(200, { reportId: "x", pages: 2, ocrPages: 0, chunks: 5 });
+      if (req.method === "DELETE" && path.startsWith("/reports/")) return send(200, { deleted: true });
+      if (path === "/chat/answer") {
+        const b = json();
+        return send(200, {
+          answer: `stub answer to: ${b.question}`,
+          grounded: !b.question.includes("unknown"),
+          citations: [{ tag: "R1", reportId: "x", reportName: "r.pdf", page: 1, chunkIndex: 0, snippet: "..." }],
+          provider: "stub",
+          model: "stub-1",
+        });
+      }
+      if (path === "/chat/summarize") return send(200, { summary: `summary of ${json().messages.length} messages` });
+      if (path === "/provider") return send(200, { provider: "stub", is_medgemma: false });
+      return send(404, { detail: "unknown stub route" });
     });
   });
   await new Promise((r) => mlServer.listen(0, r));
@@ -94,6 +119,10 @@ export async function clearDb() {
 }
 
 // Minimal valid files for the magic-byte checks
+export function makePdf(text = "Hemoglobin 13.5 g/dL") {
+  return Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF\n`);
+}
+
 export const PNG = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   Buffer.alloc(32, 1),

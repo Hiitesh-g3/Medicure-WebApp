@@ -16,7 +16,7 @@ beforeAll(async () => {
 afterAll(stopInfra);
 beforeEach(async () => {
   await clearDb();
-  Object.assign(mlBehavior, { failTimes: 0, status: 500, delayMs: 0 });
+  Object.assign(mlBehavior, { failTimes: 0, status: 500, delayMs: 0, path: null });
   mlCalls.length = 0;
   user = await registerUser(app, "Queuer");
 });

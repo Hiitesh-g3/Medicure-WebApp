@@ -3,9 +3,11 @@ import { env } from "../config/env.js";
 import { connectDB } from "../lib/db.js";
 import { closeQueues, getConnection, QUEUES } from "../lib/queue.js";
 import { processMedicineScan } from "./processors/medicineScan.js";
+import { processReportIngest } from "./processors/reportIngest.js";
 
 const processors = {
   [QUEUES.MEDICINE_SCAN]: processMedicineScan,
+  [QUEUES.REPORT_INGEST]: processReportIngest,
 };
 
 /** Registers a processor for another queue (used by later features). */

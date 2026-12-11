@@ -61,6 +61,12 @@ export const env = {
   },
   uploadDir: process.env.UPLOAD_DIR || "uploads",
   maxImageBytes: int("MAX_IMAGE_BYTES", 5 * 1024 * 1024),
+  maxReportBytes: int("MAX_REPORT_BYTES", 20 * 1024 * 1024),
+  chat: {
+    // recent messages sent verbatim; older ones are folded into a rolling summary
+    windowMessages: int("CHAT_WINDOW_MESSAGES", 10),
+    maxMessageChars: int("CHAT_MAX_MESSAGE_CHARS", 2000),
+  },
   // 32-byte key, hex or base64 encoded, used for AES-256-GCM encryption at rest
   fileEncryptionKey: process.env.FILE_ENCRYPTION_KEY || "",
 };

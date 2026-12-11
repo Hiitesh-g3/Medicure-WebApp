@@ -40,7 +40,7 @@ const describe = (err) =>
  * Wraps a processor so the Job document always reflects PROCESSING / RETRYING / COMPLETED / FAILED.
  * Validation errors fail fast through UnrecoverableError; transient ones are retried with backoff.
  */
-export function runJob(handler) {
+export function runJob(handler, { onFinalFailure } = {}) {
   return async (bullJob) => {
     const doc = await Job.findById(bullJob.data.jobDocId);
     if (!doc) throw new UnrecoverableError("Job document no longer exists");
@@ -71,6 +71,9 @@ export function runJob(handler) {
         completedAt: finalFailure ? new Date() : undefined,
       });
       await doc.save();
+      if (finalFailure && onFinalFailure) {
+        await onFinalFailure(doc, err).catch((e) => console.error("onFinalFailure:", e.message));
+      }
       if (!transient) throw new UnrecoverableError(describe(err));
       throw err;
     }

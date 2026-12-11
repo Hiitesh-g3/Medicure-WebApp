@@ -13,6 +13,10 @@ export const dedupeKeyFor = (userId, fileSha, type) => sha256(`${userId}:${fileS
  * an identical retried upload returns the existing job instead of processing again.
  * A FAILED job is allowed to run again.
  */
+export async function findJobByContent(userId, buffer, type) {
+  return Job.findOne({ ownerUserId: userId, dedupeKey: dedupeKeyFor(userId, sha256(buffer), type) });
+}
+
 export async function submitJob({
   userId,
   patientId,

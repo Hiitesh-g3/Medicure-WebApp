@@ -7,3 +7,4 @@ process.env.UPLOAD_DIR = `${process.env.TMPDIR || "/tmp"}/medicure-test-uploads`
 process.env.FILE_ENCRYPTION_KEY = "a".repeat(64);
 process.env.QUEUE_BACKOFF_MS = "50";
 process.env.QUEUE_KEEP_COMPLETED_SECONDS = "60";
+process.env.CHAT_WINDOW_MESSAGES = "4";
