@@ -163,5 +163,5 @@ export async function waitForJob(agent, jobId, { timeoutMs = 15000 } = {}) {
 
 export async function flushQueues() {
   const { getConnection } = await import("../src/lib/queue.js");
-  await getConnection().flushall();
+  await getConnection().flushdb();
 }
