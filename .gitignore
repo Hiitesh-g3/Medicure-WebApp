@@ -1,0 +1,34 @@
+# dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+
+# environment and secrets (use .env.example files)
+.env
+.env.*
+!.env.example
+
+# uploads, user data, databases, model weights
+backend/uploads/
+uploads/
+data/
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# logs and OS files
+*.log
+.DS_Store
+Thumbs.db
