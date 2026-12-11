@@ -98,3 +98,6 @@ Thumbs.db
 *.egg
 *.egg-info
 *.so
+
+# keep the template
+!.env.example
