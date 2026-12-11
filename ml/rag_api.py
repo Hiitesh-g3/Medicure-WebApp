@@ -11,6 +11,7 @@ from rag.answer import answer_question, summarize_conversation
 from rag.chunk import chunk_pages
 from rag.clean import clean_text
 from rag.embeddings import get_embedder
+from rag.memory import extract_with_llm, parse_lab_values
 from rag.extract import Page, UnsupportedDocument, extract_pages
 from security import owner_from_headers, verify_internal_token
 
@@ -157,3 +158,53 @@ def chat_summarize(
 ):
     summary = summarize_conversation(provider, body.previous, [m.model_dump() for m in body.messages])
     return {"summary": summary}
+
+
+class ReportMemoryRequest(BaseModel):
+    report_id: str = Field(max_length=64)
+    use_llm: bool = True
+
+
+class MessageMemoryRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/memory/extract-report")
+def extract_report_memories(
+    body: ReportMemoryRequest,
+    owner: tuple = Depends(owner_from_headers),
+    collection=Depends(get_collection),
+):
+    """Memory candidates from one of the caller's reports. Reads only chunks owned by the caller."""
+    user_id, patient_id = owner
+    chunks = store.get_report_chunks(collection, user_id=user_id, patient_id=patient_id, report_id=body.report_id)
+    seen, items = set(), []
+    for chunk in chunks:
+        for item in parse_lab_values(chunk["text"], chunk["page"]):
+            key = (item["page"], item["name"].lower(), item["value"], item["unit"])
+            if key not in seen:
+                seen.add(key)
+                items.append(item)
+    if body.use_llm and chunks:
+        try:
+            provider = get_provider()
+        except LLMError:
+            provider = None
+        if provider:
+            for chunk in chunks:
+                for item in extract_with_llm(provider, chunk["text"], chunk["page"]):
+                    key = (item["page"], item["type"], item["name"].lower())
+                    if key not in seen:
+                        seen.add(key)
+                        items.append(item)
+    return {"reportId": body.report_id, "candidates": items}
+
+
+@router.post("/memory/extract-message")
+def extract_message_memories(
+    body: MessageMemoryRequest,
+    owner: tuple = Depends(owner_from_headers),
+    provider=Depends(get_provider_dep),
+):
+    """Facts the patient states about themselves. Always returned as candidates for the user to confirm."""
+    return {"candidates": extract_with_llm(provider, body.text)}

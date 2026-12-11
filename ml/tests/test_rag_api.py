@@ -147,3 +147,20 @@ def test_summarize(ctx):
         headers=owner("userA", "patA"),
     )
     assert res.status_code == 200 and res.json()["summary"]
+
+
+def test_extract_report_memories_reads_only_the_owners_chunks(ctx):
+    client, provider = ctx
+    ingest(client, "userA", "patA")
+    mine = client.post("/memory/extract-report", json={"report_id": "rep1", "use_llm": False}, headers=owner("userA", "patA"))
+    names = {c["name"] for c in mine.json()["candidates"]}
+    assert {"Hemoglobin", "WBC Count", "Platelet Count"} <= names
+    theirs = client.post("/memory/extract-report", json={"report_id": "rep1", "use_llm": False}, headers=owner("userB", "patB"))
+    assert theirs.json()["candidates"] == []
+
+
+def test_extract_message_candidates(ctx):
+    client, provider = ctx
+    provider.generate = lambda s, p, temperature=0.2: '[{"type":"allergy","name":"Penicillin","evidence":"allergic to penicillin"}]'
+    res = client.post("/memory/extract-message", json={"text": "I am allergic to penicillin"}, headers=owner("userA", "patA"))
+    assert res.json()["candidates"][0]["name"] == "Penicillin"
