@@ -1,0 +1,28 @@
+# Production overrides. MongoDB is external (Atlas): set MONGO_URI in backend/.env.
+# Only the nginx frontend is published; the API, ML service, Redis and ChromaDB stay on the internal network.
+services:
+  backend:
+    environment:
+      NODE_ENV: production
+      TRUST_PROXY: "1"
+      CLIENT_URL: ${PUBLIC_URL:-http://localhost}
+      API_PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
+      COOKIE_SAMESITE: lax
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
+  worker:
+    environment:
+      NODE_ENV: production
+
+  frontend:
+    restart: unless-stopped
+    build:
+      context: ./frontend
+      target: prod
+      args:
+        VITE_API_BASE_URL: ""
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy

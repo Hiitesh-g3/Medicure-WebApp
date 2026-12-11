@@ -1,0 +1,137 @@
+# Core services shared by development and production.
+#   dev:   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#   prod:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+# Configuration comes from backend/.env, ml/.env and the root .env (see the .env.example files).
+# Secrets stay out of the images: they are injected at runtime.
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Vector database in server mode. Built from the ML image so the server and the client library always match.
+  chromadb:
+    <<: *restart
+    build:
+      context: ./ml
+    command: ["chroma", "run", "--host", "0.0.0.0", "--port", "8000", "--path", "/chroma-data"]
+    user: root
+    volumes:
+      - chroma_data:/chroma-data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/v2/heartbeat"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  ml:
+    <<: *restart
+    build:
+      context: ./ml
+    env_file:
+      - ./ml/.env
+    environment:
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+      BACKEND_INTERNAL_URL: http://backend:3001
+      CORS_ORIGINS: ""
+    volumes:
+      - ml_data:/data
+      - ml_models:/models
+    depends_on:
+      chromadb:
+        condition: service_healthy
+    # Internal only: no published port in this file. Dev publishes it on localhost for debugging.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  backend:
+    <<: *restart
+    build:
+      context: ./backend
+      target: prod
+    env_file:
+      - ./backend/.env
+    environment: &backend-env
+      NODE_ENV: production
+      PORT: "3001"
+      REDIS_URL: redis://redis:6379
+      ML_SERVICE_URL: http://ml:9000
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+      ml:
+        condition: service_healthy
+
+  # Same image as the API with a different command. Scale with: docker compose up --scale worker=3
+  worker:
+    <<: *restart
+    build:
+      context: ./backend
+      target: prod
+    command: ["node", "src/worker.js"]
+    env_file:
+      - ./backend/.env
+    environment: *backend-env
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+      ml:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(0)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Admin-only monitoring dashboard: start with `--profile admin`
+  streamlit-admin:
+    <<: *restart
+    profiles: ["admin"]
+    build:
+      context: ./ml
+    command: ["streamlit", "run", "metrics_suite.py", "--server.port", "8502", "--server.address", "0.0.0.0"]
+    env_file:
+      - ./ml/.env
+    environment:
+      BACKEND_INTERNAL_URL: http://backend:3001
+    volumes:
+      - ml_data:/data
+    ports:
+      - "127.0.0.1:8502:8502"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8502/_stcore/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  redis_data:
+  chroma_data:
+  uploads_data:
+  ml_data:
+  ml_models:

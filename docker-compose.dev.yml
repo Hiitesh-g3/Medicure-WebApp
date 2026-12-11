@@ -1,0 +1,68 @@
+# Development overrides: local MongoDB, hot reload, ports published on localhost.
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    ports:
+      - "127.0.0.1:27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ml:
+    ports:
+      - "127.0.0.1:9000:9000"
+
+  backend:
+    build:
+      target: dev
+    command: ["npm", "run", "dev"]
+    environment:
+      NODE_ENV: development
+      MONGO_URI: mongodb://mongo:27017/medicure
+      CLIENT_URL: http://localhost:5173
+      API_PUBLIC_URL: http://localhost:3001
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./backend/src:/app/src
+      - uploads_data:/app/uploads
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  worker:
+    build:
+      target: dev
+    command: ["npm", "run", "dev:worker"]
+    environment:
+      NODE_ENV: development
+      MONGO_URI: mongodb://mongo:27017/medicure
+    volumes:
+      - ./backend/src:/app/src
+      - uploads_data:/app/uploads
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  frontend:
+    restart: unless-stopped
+    build:
+      context: ./frontend
+      target: dev
+    environment:
+      VITE_API_BASE_URL: http://localhost:3001
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+    depends_on:
+      - backend
+
+volumes:
+  mongo_data:
