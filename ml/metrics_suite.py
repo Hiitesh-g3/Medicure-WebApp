@@ -28,7 +28,11 @@ import base64
 from typing import Dict, Any
 
 # Import the project's database utility (must be in same project)
+import hmac
+import os
+
 import database
+from queue_metrics import fetch_queue_metrics
 
 # ---------------------
 # Config
@@ -183,6 +187,18 @@ def export_all_scans_csv() -> bytes:
 # ---------------------
 # UI: Sidebar navigation
 # ---------------------
+# Admin-only tool: not linked from the user app. Requires ADMIN_DASHBOARD_PASSWORD.
+_admin_password = os.getenv("ADMIN_DASHBOARD_PASSWORD", "")
+if not _admin_password:
+    st.error("ADMIN_DASHBOARD_PASSWORD is not set; the dashboard is disabled.")
+    st.stop()
+if not st.session_state.get("admin_ok"):
+    _entered = st.text_input("Admin password", type="password")
+    if _entered and hmac.compare_digest(_entered, _admin_password):
+        st.session_state["admin_ok"] = True
+        st.rerun()
+    st.stop()
+
 st.sidebar.title("MediCure Monitoring")
 page = st.sidebar.radio("Go to", [
     "Overview",
@@ -190,6 +206,7 @@ page = st.sidebar.radio("Go to", [
     "Image Inspector",
     "ML Evaluation",
     "Pipeline Profiling",
+    "Queues",
     "Admin"
 ])
 
@@ -454,6 +471,19 @@ elif page == "Pipeline Profiling":
 # ---------------------
 # Page: Admin
 # ---------------------
+elif page == "Queues":
+    st.header("Background queues")
+    try:
+        qm = fetch_queue_metrics()
+        st.subheader("BullMQ counts")
+        st.dataframe(pd.DataFrame(qm["queues"]).T)
+        st.subheader("Job status (all time)")
+        st.json(qm["statusCounts"])
+        st.subheader("Average processing time")
+        st.json(qm["processing"])
+    except Exception as e:
+        st.error(f"Cannot reach the backend queue metrics: {e}")
+
 elif page == "Admin":
     st.header("Admin Tools — cleanup & exports")
     st.markdown("Danger zone: delete scans, export DB, download JSON. Use with care.")
