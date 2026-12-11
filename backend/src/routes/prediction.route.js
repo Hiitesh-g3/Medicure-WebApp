@@ -1,55 +1,67 @@
 import express from "express";
-import protectRoute from "../middlewares/auth.middleware.js";
+import { z } from "zod";
+import { audit } from "../lib/audit.js";
+import { findOwned, listOwned } from "../lib/ownership.js";
+import { resolvePatient } from "../middlewares/patient.middleware.js";
+import { validateBody } from "../middlewares/validate.js";
 import PredictionHistory from "../models/predictionHistory.model.js";
 
 const router = express.Router();
 
-router.post("/save", protectRoute, async (req, res) => {
-    try {
-      console.log("🧩 Incoming Prediction Save Request:", req.body);
-  
-      const { inputType, inputValue, detectedMedicine, genericName, result, confidence } = req.body;
-  
-      if (!inputType || !inputValue) {
-        return res.status(400).json({ success: false, message: "inputType and inputValue are required" });
-      }
-  
-      const newRecord = await PredictionHistory.create({
-        userId: req.user._id,
-        userType: req.userType,
-        inputType,
-        inputValue,
-        detectedMedicine,
-        genericName,
-        result,
-        confidence
-      });
-  
-      res.status(201).json({ success: true, data: newRecord });
-    } catch (err) {
-      console.error("❌ Error saving prediction history:", err);
-      res.status(500).json({ success: false, message: "Failed to save history" });
-    }
-  });
+const saveSchema = z.object({
+  inputType: z.enum(["text", "image"]),
+  inputValue: z.string().trim().min(1, "inputType and inputValue are required"),
+  detectedMedicine: z.string().optional(),
+  genericName: z.string().optional(),
+  result: z.record(z.any()).optional(),
+  confidence: z.number().optional(),
+});
 
-  // 📜 Get all predictions for logged-in user
-router.get("/history", protectRoute, async (req, res) => {
+router.post("/save", resolvePatient, validateBody(saveSchema), async (req, res, next) => {
   try {
-    console.log("request came successfully ...");
-    const history = await PredictionHistory.find({
-      userId: req.user._id,
-      userType: req.userType
-    })
-      .sort({ timestamp: -1 }) // latest first
-      .lean();
-
-    res.status(200).json({ success: true, data: history });
+    const record = await PredictionHistory.create({
+      ...req.body,
+      ownerUserId: req.user._id,
+      patientId: req.patient._id,
+    });
+    res.status(201).json({ success: true, data: record });
   } catch (err) {
-    console.error("❌ Error fetching history:", err);
-    res.status(500).json({ success: false, message: "Failed to fetch history" });
+    next(err);
   }
 });
 
-  
+router.get("/history", resolvePatient, async (req, res, next) => {
+  try {
+    const data = await listOwned(PredictionHistory, req.user._id, {
+      patientId: req.patient._id,
+      sort: { timestamp: -1 },
+    });
+    await audit(req, "list", "PredictionHistory", `count:${data.length}`);
+    res.status(200).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/history/:id", async (req, res, next) => {
+  try {
+    const record = await findOwned(PredictionHistory, req.params.id, req.user._id);
+    await audit(req, "read", "PredictionHistory", record._id);
+    res.status(200).json({ success: true, data: record });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete("/history/:id", async (req, res, next) => {
+  try {
+    const record = await findOwned(PredictionHistory, req.params.id, req.user._id);
+    await record.deleteOne();
+    await audit(req, "delete", "PredictionHistory", record._id);
+    res.status(200).json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
 
 export default router;

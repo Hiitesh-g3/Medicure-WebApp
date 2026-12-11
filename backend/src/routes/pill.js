@@ -1,259 +1,183 @@
 import express from "express";
 import multer from "multer";
-import fs from "fs";
-import path from "path";
+import { z } from "zod";
+import { env } from "../config/env.js";
+import { audit } from "../lib/audit.js";
+import { readFile, removeFile, saveFile } from "../lib/fileStore.js";
+import { sniffImage } from "../lib/fileSniff.js";
+import { findOwned } from "../lib/ownership.js";
+import { resolvePatient } from "../middlewares/patient.middleware.js";
+import { requireAdmin } from "../middlewares/auth.middleware.js";
+import { validateBody } from "../middlewares/validate.js";
 import PillImage from "../models/PillImage.js";
-import DrugCatalog from "../models/DrugCatalog.js";
-
+import PredictionHistory from "../models/predictionHistory.model.js";
+import { searchDrugs } from "../services/drugSearch.js";
 
 const router = express.Router();
 
-// create folder if not exists
-const uploadDir = path.join(process.cwd(), "uploads", "pills");
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-// configure multer for disk storage
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadDir);
-  },
-  filename: (req, file, cb) => {
-    const timestamp = Date.now();
-    const safeName = file.originalname
-      .replace(/\s+/g, "_")
-      .replace(/[^a-zA-Z0-9_.-]/g, "");
-    cb(null, `${timestamp}_${safeName}`);
-  },
-});
-
 const upload = multer({
-  storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // limit: 5MB
+  storage: multer.memoryStorage(),
+  limits: { fileSize: env.maxImageBytes, files: 1 },
 });
 
-// basic upload route (no DB yet)
-router.post("/upload", upload.single("file"), async (req, res) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({ error: "No file uploaded" });
-      }
-  
-      // optional consent (frontend should send this as true/false)
-      const consent = req.body.consent === "true" || req.body.consent === true;
-  
-      // determine uploader type (we’ll improve this later)
-      // assuming you set req.user and req.userType from your auth middleware
-      const userId = req.user?._id || null;
-      const userType = req.userType || "Anonymous";
-      console.log(userType);
-  
-      // create Mongo document
-      const newImage = new PillImage({
-        user_id: userId,
-        user_type: userType,
-        filename: req.file.filename,
-        original_name: req.file.originalname,
-        path: req.file.path,
-        content_type: req.file.mimetype,
-        size: req.file.size,
-        consent_to_store: consent,
-        status: "pending",
-      });
-  
-      await newImage.save();
-  
-      res.json({
-        success: true,
-        message: "File uploaded and saved successfully!",
-        imageId: newImage._id,
-        file: req.file.filename,
-      });
-    } catch (err) {
-      console.error("Upload error:", err);
-      res.status(500).json({ error: "upload_failed", details: err.message });
-    }
-  });
+const confirmSchema = z.object({
+  imageId: z.string().min(1, "imageId and label are required"),
+  label: z.string().trim().min(1, "imageId and label are required"),
+  generic_name: z.string().optional(),
+  dose_mg: z.coerce.number().optional(),
+});
 
-  router.post("/confirm", async (req, res) => {
-    try {
-      const { imageId, label, generic_name, dose_mg } = req.body;
-  
-      if (!imageId || !label) {
-        return res.status(400).json({ error: "imageId and label are required" });
-      }
-  
-      // find the uploaded image record
-      const pillImage = await PillImage.findById(imageId);
-      if (!pillImage) {
-        return res.status(404).json({ error: "Image not found" });
-      }
-  
-      // attach confirmed label details
-      pillImage.confirmed_label = {
-        label,
-        generic_name,
-        dose_mg: dose_mg ? Number(dose_mg) : undefined,
-        labeled_by: req.user?._id || null,
-        labeled_by_type: req.userType || "Anonymous",
-        labeled_at: new Date(),
-      };
-  
-      pillImage.status = "labeled";
-  
-      await pillImage.save();
-  
-      res.json({
-        success: true,
-        message: "Medicine label saved successfully!",
-        imageId: pillImage._id,
-        confirmed_label: pillImage.confirmed_label,
-      });
-    } catch (err) {
-      console.error("Confirm label error:", err);
-      res.status(500).json({ error: "confirm_failed", details: err.message });
-    }
-  });
+const manualSchema = z.object({
+  name: z.string().trim().min(1, "Medicine name is required").max(100),
+});
 
-  router.post("/manual", async (req, res) => {
-    try {
-      const { name } = req.body;
-  
-      if (!name) {
-        return res.status(400).json({ error: "Medicine name is required" });
-      }
-  
-      // normalize and create regex for case-insensitive search
-      const regex = new RegExp(name.trim(), "i");
-  
-      // search by brand_name or generic_name
-      const medicines = await DrugCatalog.find({
-        $or: [{ brand_name: regex }, { generic_name: regex }],
-      }).limit(10);
-  
-      if (medicines.length === 0) {
-        return res.status(404).json({ message: "No matching medicine found" });
-      }
-  
-      // format response
-      const results = medicines.map((med) => {
-        const janAlt = med.price_list?.filter((p) =>
-          p.vendor.toLowerCase().includes("jan")
-        );
-  
-        return {
-          brand_name: med.brand_name,
-          generic_name: med.generic_name,
-          description: med.description || "No description available yet.",
-          side_effects: med.side_effects || [],
-          form: med.form || "N/A",
-          active_ingredients: med.active_ingredients || [],
-          jan_aushadhi_alternatives: janAlt?.length ? janAlt : [],
-        };
-      });
-  
-      res.json({ count: results.length, results });
-    } catch (err) {
-      console.error("Manual medicine lookup error:", err);
-      res.status(500).json({ error: "manual_lookup_failed", details: err.message });
-    }
-  });
-
-  router.get("/status/:id", async (req, res) => {
-    try {
-      const { id } = req.params;
-  
-      const pillImage = await PillImage.findById(id);
-      if (!pillImage) {
-        return res.status(404).json({ error: "Image not found" });
-      }
-  
-      res.json({
-        status: pillImage.status,
-        confirmed_label: pillImage.confirmed_label || null,
-        ocr_text: pillImage.ocr_text || null,
-        uploaded_at: pillImage.uploaded_at,
-        filename: pillImage.filename,
-      });
-    } catch (err) {
-      console.error("Status check error:", err);
-      res.status(500).json({ error: "status_check_failed", details: err.message });
-    }
-  });
-
-
-
-router.delete("/delete/:id", async (req, res) => {
+router.post("/upload", resolvePatient, upload.single("file"), async (req, res, next) => {
   try {
-    const { id } = req.params;
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+    const type = sniffImage(req.file.buffer);
+    if (!type) return res.status(400).json({ error: "Unsupported file type" });
 
-    const pillImage = await PillImage.findById(id);
-    if (!pillImage) {
-      return res.status(404).json({ error: "Image not found" });
-    }
+    const key = await saveFile(req.file.buffer, { folder: "pills", ext: type.ext });
+    const consent = req.body.consent === "true" || req.body.consent === true;
 
-    // check permission — only the uploader or an admin can delete
-    const userId = req.user?._id || req.guser?._id;
-    const isOwner = pillImage.user_id?.toString() === userId?.toString();
-    const isAdmin = req.user?.role === "admin"; // if you have roles
-    if (!isOwner && !isAdmin) {
-      return res.status(403).json({ error: "Not authorized to delete this image" });
-    }
+    const image = await PillImage.create({
+      ownerUserId: req.user._id,
+      patientId: req.patient._id,
+      filename: key.split("/").pop(),
+      storage_key: key,
+      original_name: req.file.originalname,
+      content_type: type.mime,
+      size: req.file.size,
+      consent_to_store: consent,
+      status: "pending",
+    });
 
-    // delete file from uploads folder (if exists)
-    if (fs.existsSync(pillImage.path)) {
-      fs.unlinkSync(pillImage.path);
-    }
-
-    // remove record from MongoDB
-    await PillImage.deleteOne({ _id: id });
-
-    res.json({ success: true, message: "Image deleted successfully!" });
+    res.json({
+      success: true,
+      message: "File uploaded and saved successfully!",
+      imageId: image._id,
+    });
   } catch (err) {
-    console.error("Delete image error:", err);
-    res.status(500).json({ error: "delete_failed", details: err.message });
+    next(err);
   }
 });
 
-  
-router.get("/export", async (req, res) => {
-    try {
-      // only allow admin to export (optional but safer)
-      if (req.userType !== "User" || req.user?.role !== "admin") {
-        return res.status(403).json({ error: "Only admins can export dataset" });
-      }
-  
-      const labeledData = await PillImage.find({
-        consent_to_store: true,
-        status: { $in: ["labeled", "confirmed"] },
-      }).select("-__v"); // omit internal mongoose field
-  
-      if (!labeledData.length) {
-        return res.status(404).json({ message: "No labeled data available" });
-      }
-  
-      // format output
-      const exportData = labeledData.map((item) => ({
-        id: item._id,
-        filename: item.filename,
-        label: item.confirmed_label?.label,
-        generic_name: item.confirmed_label?.generic_name,
-        dose_mg: item.confirmed_label?.dose_mg,
-        path: item.path,
-        consent_to_store: item.consent_to_store,
-      }));
-  
-      res.json({
-        count: exportData.length,
-        data: exportData,
-      });
-    } catch (err) {
-      console.error("Export data error:", err);
-      res.status(500).json({ error: "export_failed", details: err.message });
+router.post("/confirm", validateBody(confirmSchema), async (req, res, next) => {
+  try {
+    const { imageId, label, generic_name, dose_mg } = req.body;
+    const image = await findOwned(PillImage, imageId, req.user._id);
+
+    image.confirmed_label = {
+      label,
+      generic_name,
+      dose_mg,
+      labeled_by: req.user._id,
+      labeled_at: new Date(),
+    };
+    image.status = "labeled";
+    await image.save();
+
+    res.json({
+      success: true,
+      message: "Medicine label saved successfully!",
+      imageId: image._id,
+      confirmed_label: image.confirmed_label,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/manual", resolvePatient, validateBody(manualSchema), async (req, res, next) => {
+  try {
+    const results = await searchDrugs(req.body.name);
+    if (results.length === 0) {
+      return res.status(404).json({ message: "No matching medicine found" });
     }
-  });
-  
-  
+
+    const top = results[0];
+    await PredictionHistory.create({
+      ownerUserId: req.user._id,
+      patientId: req.patient._id,
+      inputType: "text",
+      inputValue: req.body.name,
+      detectedMedicine: top.brand_name,
+      genericName: top.generic_name,
+      result: top,
+    });
+
+    res.json({ count: results.length, results });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/status/:id", async (req, res, next) => {
+  try {
+    const image = await findOwned(PillImage, req.params.id, req.user._id);
+    res.json({
+      status: image.status,
+      confirmed_label: image.confirmed_label || null,
+      ocr_text: image.ocr_text || null,
+      uploaded_at: image.uploaded_at,
+      filename: image.filename,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Files are only reachable through this authenticated, ownership-checked route.
+router.get("/:id/file", async (req, res, next) => {
+  try {
+    const image = await findOwned(PillImage, req.params.id, req.user._id);
+    await audit(req, "read_file", "PillImage", image._id);
+    const data = await readFile(image.storage_key);
+    res.set("Content-Type", image.content_type || "application/octet-stream");
+    res.set("Cache-Control", "private, no-store");
+    res.set("X-Content-Type-Options", "nosniff");
+    res.send(data);
+  } catch (err) {
+    if (err.code === "ENOENT") return res.status(404).json({ message: "Not found" });
+    next(err);
+  }
+});
+
+router.delete("/delete/:id", async (req, res, next) => {
+  try {
+    const image = await findOwned(PillImage, req.params.id, req.user._id);
+    await removeFile(image.storage_key);
+    await image.deleteOne();
+    await audit(req, "delete", "PillImage", image._id);
+    res.json({ success: true, message: "Image deleted successfully!" });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Admin-only dataset export (consented, labelled images across users).
+router.get("/export", requireAdmin, async (req, res, next) => {
+  try {
+    const labeled = await PillImage.find({
+      consent_to_store: true,
+      status: { $in: ["labeled", "confirmed"] },
+    }).select("-__v");
+
+    if (!labeled.length) return res.status(404).json({ message: "No labeled data available" });
+    await audit(req, "export", "PillImage", `count:${labeled.length}`);
+
+    const data = labeled.map((item) => ({
+      id: item._id,
+      filename: item.filename,
+      label: item.confirmed_label?.label,
+      generic_name: item.confirmed_label?.generic_name,
+      dose_mg: item.confirmed_label?.dose_mg,
+      consent_to_store: item.consent_to_store,
+    }));
+    res.json({ count: data.length, data });
+  } catch (err) {
+    next(err);
+  }
+});
 
 export default router;
