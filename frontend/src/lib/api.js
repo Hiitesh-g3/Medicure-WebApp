@@ -23,15 +23,21 @@ export const fetchPredictionHistory = async () => {
   }
 };
 
+// Queues the analysis; the server answers right away with a job id (HTTP 202).
 export const predictMedicineFromImage = async (formData) => {
   try {
     const res = await axiosInstance.post("/medicure/analyze", formData, {
       headers: { "Content-Type": "multipart/form-data" },
     });
     return res.data;
-  } catch {
-    return null;
+  } catch (error) {
+    return { success: false, message: error.response?.data?.message || "Upload failed" };
   }
+};
+
+export const getJob = async (jobId) => {
+  const res = await axiosInstance.get(`/jobs/${jobId}`);
+  return res.data.data;
 };
 
 // Manual lookup runs against the drug catalog and is mapped to the same shape as an image scan.

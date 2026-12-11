@@ -1,7 +1,10 @@
 import React, { useRef, useState } from "react";
 import { useAuthUser } from "../hooks/useAuthUser";
+import { useQuery } from "@tanstack/react-query";
+import JobProgress from "../components/JobProgress";
 // Assuming fetchMetricsData is still defined for possible future use or cleanup.
 import {
+  getJob,
   predictMedicineFromImage,
   predictMedicineFromText,
 } from "../lib/api";
@@ -71,7 +74,19 @@ const Section = ({ title, icon, data, expanded, toggle }) => (
 const MedicinePage = () => {
   const fileInputRef = useRef(null);
   const [file, setFile] = useState(null);
-  const [result, setResult] = useState(null);
+  const [manualResult, setResult] = useState(null);
+  const [jobId, setJobId] = useState(null);
+  const { data: job } = useQuery({
+    queryKey: ["job", jobId],
+    queryFn: () => getJob(jobId),
+    enabled: Boolean(jobId),
+    // poll until the job reaches a final state
+    refetchInterval: (query) =>
+      ["COMPLETED", "FAILED"].includes(query.state.data?.status) ? false : 1500,
+  });
+  const scanResult = job?.status === "COMPLETED" ? job.result?.result : null;
+  const result = manualResult || scanResult;
+  const jobRunning = Boolean(jobId) && !["COMPLETED", "FAILED"].includes(job?.status);
   const { authUser } = useAuthUser();
   const isAdmin = authUser?.role === "admin";
   const [loading, setLoading] = useState(false);
@@ -97,6 +112,7 @@ const MedicinePage = () => {
     if (selectedFile) {
       setFile(selectedFile);
       setResult(null);
+      setJobId(null);
     }
   };
 
@@ -106,21 +122,18 @@ const MedicinePage = () => {
     if (!file) return alert("Please select an image first!");
     setLoading(true);
     setResult(null);
+    setJobId(null);
 
     const formData = new FormData();
     formData.append("image", file);
 
     try {
       const res = await predictMedicineFromImage(formData);
-
-      if (res?.success) {
-        setResult(res.result || res.data);
+      if (res?.success && res.jobId) {
+        setJobId(res.jobId);
       } else {
-        alert("No medicine detected. Try again.");
+        alert(res?.message || "Upload failed. Please try again.");
       }
-    } catch (err) {
-      console.error("❌ Upload failed:", err);
-      alert("Failed to process image. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -130,6 +143,7 @@ const MedicinePage = () => {
     if (!manualQuery.trim()) return alert("Please enter a medicine name.");
     setLoading(true);
     setResult(null);
+    setJobId(null);
 
     try {
       const res = await predictMedicineFromText(manualQuery);
@@ -155,6 +169,7 @@ const MedicinePage = () => {
   const handleShare = () => alert("🔗 Share feature coming soon!");
   const handleViewAnother = () => {
     setResult(null);
+    setJobId(null);
     setFile(null);
     setManualQuery("");
   };
@@ -281,10 +296,11 @@ const MedicinePage = () => {
             </div>
           </div>
 
-          {loading && <LoadingSkeleton />}
+          {jobId && <JobProgress job={job} />}
+          {(loading || jobRunning) && <LoadingSkeleton />}
 
           {/* Result Section (Code remains the same) */}
-          {result && !loading && (
+          {result && !loading && !jobRunning && (
             <div className="mt-10 space-y-6 animate-fadeIn">
               {/* Header Card (Code remains the same) */}
               <div className="bg-gradient-to-br from-blue-900/50 to-purple-900/50 backdrop-blur-sm p-6 rounded-2xl border border-blue-500/30 shadow-xl">
