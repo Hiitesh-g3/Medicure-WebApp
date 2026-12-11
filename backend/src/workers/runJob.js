@@ -13,6 +13,7 @@ export class ValidationFailure extends Error {
 export function isTransient(err) {
   if (err instanceof ValidationFailure) return false;
   if (err.name === "JobTimeout") return true;
+  if (err.code === "ENOENT") return false; // the stored upload is gone: retrying cannot help
   const status = err.response?.status;
   if (status) return status >= 500 || status === 408 || status === 429;
   return true; // no response at all: connection refused, reset, DNS, axios timeout
