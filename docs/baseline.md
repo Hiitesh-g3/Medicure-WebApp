@@ -29,6 +29,13 @@ The script registers a throwaway user, sends 5 sequential uploads (median and ma
 |---|---|---|---|---|---|---|
 | | | | | | | |
 
+## Outcome
+
+The synchronous baseline was never measured (no working OCR/Gemini in the build environment), so there is
+no before/after comparison to quote. What is verified instead: the backend tests assert that
+`POST /api/medicure/analyze` returns `202` with a job id in under 1 s even when the stubbed ML service is
+slow, and that concurrent uploads are accepted and completed through the queue.
+
 ## Phase 2 target
 
 Upload API returns `202` with a job id in under 1 s regardless of OCR time; five concurrent uploads are all
