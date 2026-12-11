@@ -62,3 +62,6 @@ coverage/
 .venv/
 # keep the template
 !.env.example
+
+# migration output
+scripts/out/
