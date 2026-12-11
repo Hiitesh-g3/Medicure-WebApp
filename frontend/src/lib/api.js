@@ -72,3 +72,30 @@ export const predictMedicineFromText = async (manualQuery) => {
     return null;
   }
 };
+
+// ---- Reports -------------------------------------------------------------
+export const listReports = async () => (await axiosInstance.get("/reports")).data.data;
+
+export const uploadReport = async ({ file, reportDate }) => {
+  const form = new FormData();
+  form.append("file", file);
+  if (reportDate) form.append("reportDate", reportDate);
+  const res = await axiosInstance.post("/reports", form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return res.data;
+};
+
+export const deleteReport = async (id) => (await axiosInstance.delete(`/reports/${id}`)).data;
+export const retryReport = async (id) => (await axiosInstance.post(`/reports/${id}/retry`)).data;
+
+// ---- Chat ----------------------------------------------------------------
+export const getChatProvider = async () => (await axiosInstance.get("/chat/provider")).data;
+export const listConversations = async () => (await axiosInstance.get("/chat/conversations")).data.data;
+export const createConversation = async (body = {}) =>
+  (await axiosInstance.post("/chat/conversations", body)).data.data;
+export const getConversation = async (id) => (await axiosInstance.get(`/chat/conversations/${id}`)).data;
+export const deleteConversation = async (id) =>
+  (await axiosInstance.delete(`/chat/conversations/${id}`)).data;
+export const sendMessage = async (id, content) =>
+  (await axiosInstance.post(`/chat/conversations/${id}/messages`, { content })).data;

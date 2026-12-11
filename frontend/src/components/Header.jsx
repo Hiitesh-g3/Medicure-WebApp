@@ -45,6 +45,7 @@ const Header = () => {
               label: "Report Scanner",
               page: "report-scanner",
             },
+            { id: "chat", label: "Ask my Reports", page: "chat" },
             { id: "myHistory", label: "My History", page: "my-history" }
           ].map((nav) => (
             <Link

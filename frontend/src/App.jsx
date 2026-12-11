@@ -7,6 +7,7 @@ import Layout from "./components/Layout";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import MyHistory from "./pages/MyHistory";
+import ChatPage from "./pages/ChatPage";
 import { useAuthUser } from "./hooks/useAuthUser";
 
 const App = () => {
@@ -29,6 +30,8 @@ const App = () => {
         <Route path="/" element={guarded(<HomePage />)} />
         <Route path="/medicine-id" element={guarded(<MedicinePage />)} />
         <Route path="/report-scanner" element={guarded(<ReportScannerPage />)} />
+        <Route path="/chat" element={guarded(<ChatPage />)} />
+        <Route path="/chat/:id" element={guarded(<ChatPage />)} />
         <Route path="/my-history" element={guarded(<MyHistory />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
