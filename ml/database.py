@@ -1,9 +1,10 @@
+import os
 import sqlite3
 import json
 import datetime
 from typing import List, Dict, Any, Optional
 
-DB_NAME = "medicure_memory.db"
+DB_NAME = os.getenv("MEDICURE_DB_PATH", "medicure_memory.db")
 
 def init_db():
     """Creates the database tables if they don't exist."""

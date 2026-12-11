@@ -18,7 +18,8 @@ class FakePipeline:
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)  # SQLite file is created in the working directory
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MEDICURE_DB_PATH", str(tmp_path / "medicure_memory.db"))  # isolated SQLite file
     stub = types.ModuleType("pipeline")
     stub.get_pipeline = lambda: FakePipeline()
     monkeypatch.setitem(sys.modules, "pipeline", stub)

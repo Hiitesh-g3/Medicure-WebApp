@@ -5,6 +5,7 @@ Provides parse_medicine(cleaned_text) -> dict with keys: raw_text, json, duratio
 """
 
 import json
+import os
 from typing import Dict, Any
 
 from ai.gemini_client import get_gemini_client   # <-- FIXED
@@ -24,7 +25,7 @@ except Exception:
 
 def _load_prompt_text() -> str:
     try:
-        with open("ai/prompts/medicine_prompt.txt", "r", encoding="utf-8") as f:
+        with open(os.path.join(os.path.dirname(__file__), "prompts", "medicine_prompt.txt"), "r", encoding="utf-8") as f:
             return f.read()
     except Exception:
         # fallback minimal prompt

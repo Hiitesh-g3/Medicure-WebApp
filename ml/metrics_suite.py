@@ -40,7 +40,7 @@ from queue_metrics import fetch_queue_metrics
 st.set_page_config(page_title="MediCure AI Monitoring Suite", layout="wide", page_icon="🩺")
 LOW_DQR_THRESHOLD = 0.5
 LOW_CONF_THRESHOLD = 0.5
-DB_PATH = "medicure_memory.db"  # same as database.DB_NAME
+DB_PATH = database.DB_NAME
 
 # ---------------------
 # Utilities
