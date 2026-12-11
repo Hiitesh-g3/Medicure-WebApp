@@ -1,0 +1,14 @@
+{
+  "name": "medicure",
+  "private": true,
+  "description": "Convenience scripts for running the MediCure stack with Docker Compose",
+  "scripts": {
+    "up:dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
+    "down:dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml down",
+    "up:prod": "docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d",
+    "down:prod": "docker compose -f docker-compose.yml -f docker-compose.prod.yml down",
+    "logs": "docker compose logs -f --tail=100",
+    "test:backend": "npm --prefix backend test",
+    "lint:frontend": "npm --prefix frontend run lint"
+  }
+}
