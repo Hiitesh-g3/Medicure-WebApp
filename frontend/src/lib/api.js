@@ -99,3 +99,16 @@ export const deleteConversation = async (id) =>
   (await axiosInstance.delete(`/chat/conversations/${id}`)).data;
 export const sendMessage = async (id, content) =>
   (await axiosInstance.post(`/chat/conversations/${id}/messages`, { content })).data;
+
+// ---- Health memory -------------------------------------------------------
+export const getConsent = async () => (await axiosInstance.get("/memory/consent")).data;
+export const setConsent = async (granted, deleteExisting = false) =>
+  (await axiosInstance.put("/memory/consent", { granted, deleteExisting })).data;
+export const listMemories = async () => (await axiosInstance.get("/memory")).data.data;
+export const addMemory = async (body) => (await axiosInstance.post("/memory", body)).data.data;
+export const correctMemory = async (id, body) => (await axiosInstance.patch(`/memory/${id}`, body)).data.data;
+export const confirmMemory = async (id) => (await axiosInstance.post(`/memory/${id}/confirm`)).data.data;
+export const deleteMemory = async (id) => (await axiosInstance.delete(`/memory/${id}`)).data;
+export const deleteAllMemories = async () => (await axiosInstance.delete("/memory")).data;
+export const getLabTimeline = async (name) =>
+  (await axiosInstance.get(`/memory/labs/${encodeURIComponent(name)}/timeline`)).data;

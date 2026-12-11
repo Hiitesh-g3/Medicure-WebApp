@@ -8,6 +8,7 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import MyHistory from "./pages/MyHistory";
 import ChatPage from "./pages/ChatPage";
+import MemoryPage from "./pages/MemoryPage";
 import { useAuthUser } from "./hooks/useAuthUser";
 
 const App = () => {
@@ -32,6 +33,7 @@ const App = () => {
         <Route path="/report-scanner" element={guarded(<ReportScannerPage />)} />
         <Route path="/chat" element={guarded(<ChatPage />)} />
         <Route path="/chat/:id" element={guarded(<ChatPage />)} />
+        <Route path="/health-memory" element={guarded(<MemoryPage />)} />
         <Route path="/my-history" element={guarded(<MyHistory />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
