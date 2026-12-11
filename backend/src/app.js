@@ -1,9 +1,11 @@
 import express from "express";
+import helmet from "helmet";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { env } from "./config/env.js";
+import { createRateLimiters, onlyWhen } from "./middlewares/rateLimits.js";
 import { googleAuth } from "./middlewares/googleAuth.js";
 import protectRoute, { requireAdmin } from "./middlewares/auth.middleware.js";
 import { errorHandler, notFoundHandler } from "./middlewares/errorHandler.js";
@@ -18,8 +20,11 @@ import memoryRoutes from "./routes/memory.route.js";
 import jobRoutes from "./routes/jobs.route.js";
 import adminRoutes, { queueMetrics } from "./routes/admin.route.js";
 
-export function createApp() {
+export function createApp({ rateLimits } = {}) {
   const app = express();
+  const limit = createRateLimiters(rateLimits);
+  if (env.trustProxy) app.set("trust proxy", env.trustProxy === "true" ? true : env.trustProxy);
+  app.use(helmet());
 
   app.use(cors({ origin: env.clientUrl, credentials: true }));
   app.use(express.json({ limit: "1mb" }));
@@ -74,16 +79,23 @@ export function createApp() {
     }
   });
 
+  // brute-force protection on credential endpoints, by IP
+  app.use(["/api/auth/login", "/api/auth/register", "/api/auth/refresh"], limit.auth);
   app.use("/api/auth", authRoutes);
-  app.use("/api/patients", protectRoute, patientRoutes);
-  app.use("/api/pill", protectRoute, pillRoutes);
-  app.use("/api/medicure", protectRoute, medicureRoutes);
-  app.use("/api/prediction", protectRoute, predictionRouter);
-  app.use("/api/reports", protectRoute, reportRoutes);
-  app.use("/api/chat", protectRoute, chatRoutes);
-  app.use("/api/memory", protectRoute, memoryRoutes);
-  app.use("/api/jobs", protectRoute, jobRoutes);
-  app.use("/api/admin", protectRoute, requireAdmin, adminRoutes);
+
+  // Everything below needs a signed-in user, so limits are per user.
+  const secured = [protectRoute, limit.general];
+  const isPost = (re) => (req) => req.method === "POST" && re.test(req.path);
+
+  app.use("/api/patients", ...secured, patientRoutes);
+  app.use("/api/pill", ...secured, onlyWhen(isPost(/^\/upload$/), limit.medicineUpload), pillRoutes);
+  app.use("/api/medicure", ...secured, onlyWhen(isPost(/^\/analyze$/), limit.medicineUpload), medicureRoutes);
+  app.use("/api/prediction", ...secured, predictionRouter);
+  app.use("/api/reports", ...secured, onlyWhen(isPost(/^\/$/), limit.reportUpload), reportRoutes);
+  app.use("/api/chat", ...secured, onlyWhen(isPost(/^\/conversations\/[^/]+\/messages$/), limit.chat), chatRoutes);
+  app.use("/api/memory", ...secured, memoryRoutes);
+  app.use("/api/jobs", ...secured, jobRoutes);
+  app.use("/api/admin", ...secured, requireAdmin, adminRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

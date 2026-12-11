@@ -62,6 +62,15 @@ export const env = {
   uploadDir: process.env.UPLOAD_DIR || "uploads",
   maxImageBytes: int("MAX_IMAGE_BYTES", 5 * 1024 * 1024),
   maxReportBytes: int("MAX_REPORT_BYTES", 20 * 1024 * 1024),
+  trustProxy: process.env.TRUST_PROXY || "",
+  // per endpoint group: max requests per window (seconds). Keyed per user when signed in, per IP otherwise.
+  rateLimits: {
+    auth: { max: int("RATE_AUTH_MAX", 20), windowSec: int("RATE_AUTH_WINDOW_SEC", 900) },
+    medicineUpload: { max: int("RATE_MEDICINE_UPLOAD_MAX", 10), windowSec: int("RATE_MEDICINE_UPLOAD_WINDOW_SEC", 600) },
+    reportUpload: { max: int("RATE_REPORT_UPLOAD_MAX", 10), windowSec: int("RATE_REPORT_UPLOAD_WINDOW_SEC", 600) },
+    chat: { max: int("RATE_CHAT_MAX", 30), windowSec: int("RATE_CHAT_WINDOW_SEC", 60) },
+    general: { max: int("RATE_GENERAL_MAX", 300), windowSec: int("RATE_GENERAL_WINDOW_SEC", 60) },
+  },
   retention: {
     // 0 disables automatic deletion
     memoryDays: int("MEMORY_RETENTION_DAYS", 0),

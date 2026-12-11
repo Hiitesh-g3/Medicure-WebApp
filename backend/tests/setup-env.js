@@ -8,3 +8,5 @@ process.env.FILE_ENCRYPTION_KEY = "a".repeat(64);
 process.env.QUEUE_BACKOFF_MS = "50";
 process.env.QUEUE_KEEP_COMPLETED_SECONDS = "60";
 process.env.CHAT_WINDOW_MESSAGES = "4";
+// generous defaults so ordinary tests are never throttled; the rate limit tests pass their own config
+for (const k of ["AUTH", "MEDICINE_UPLOAD", "REPORT_UPLOAD", "CHAT", "GENERAL"]) process.env[`RATE_${k}_MAX`] = "100000";
