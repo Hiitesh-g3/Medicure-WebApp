@@ -8,3 +8,6 @@ Pillow
 google-generativeai
 streamlit
 pandas
+pymupdf
+chromadb
+fastembed

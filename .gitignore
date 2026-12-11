@@ -32,3 +32,5 @@ venv/
 *.log
 .DS_Store
 Thumbs.db
+ml/chroma_data/
+chroma_data/

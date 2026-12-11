@@ -4,7 +4,6 @@ FastAPI microservice for MediCure ML pipeline.
 Updates: Now generates scan_id and saves context to DB for Chatbot.
 """
 
-import hmac
 import os
 import time
 import uuid
@@ -14,6 +13,8 @@ from typing import Optional
 
 from pipeline import get_pipeline
 from database import save_scan_result
+from rag_api import router as rag_router
+from security import verify_internal_token
 
 # Logger
 try:
@@ -40,19 +41,11 @@ if _origins:
     )
 
 
-def verify_internal_token(x_internal_token: Optional[str] = Header(default=None)) -> None:
-    """Only the Express backend (which holds the shared secret) may call this service."""
-    expected = os.getenv("ML_INTERNAL_TOKEN", "")
-    if not expected:
-        # fail closed when the service is not configured
-        raise HTTPException(status_code=503, detail="Service not configured.")
-    if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
-        raise HTTPException(status_code=401, detail="Invalid internal token.")
-
-
 def has_image_signature(data: bytes) -> bool:
     """Checks magic bytes for JPEG or PNG instead of trusting the file name."""
     return data.startswith(b"\xff\xd8\xff") or data.startswith(b"\x89PNG\r\n\x1a\n")
+
+app.include_router(rag_router)
 
 pipeline = get_pipeline()
 

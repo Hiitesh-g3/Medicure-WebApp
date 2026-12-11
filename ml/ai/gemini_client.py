@@ -53,7 +53,7 @@ class GeminiClient:
     # ---------------------------------------------------------------------------
     # SIMPLE TEXT API (FOR CHATBOT USE)
     # ---------------------------------------------------------------------------
-    def generate_response(self, prompt: str) -> str:
+    def generate_response(self, prompt: str, temperature: float = 0.7) -> str:
         """
         Simple wrapper for chatbot's text-only responses.
         """
@@ -62,7 +62,7 @@ class GeminiClient:
         model = genai.GenerativeModel(self.model_name)
 
         # Higher temperature for conversations
-        chat_temp = 0.7
+        chat_temp = temperature
 
         while attempt < self.max_retries:
             attempt += 1
