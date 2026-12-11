@@ -2,7 +2,7 @@ import express from "express";
 import protectRoute from "../middlewares/auth.middleware.js";
 import PredictionHistory from "../models/predictionHistory.model.js";
 
-const girouter = express.Router();
+const router = express.Router();
 
 router.post("/save", protectRoute, async (req, res) => {
     try {
