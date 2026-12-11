@@ -23,10 +23,10 @@ if %errorlevel% neq 0 (
 REM ---------------------------
 REM Set Environment Variables
 REM ---------------------------
-echo Setting environment variables...
+echo Loading environment from .env ...
 
-set GEMINI_API_KEY=AIzaSyCglOVm9tx5I2Er2zPfMDQkWHEPen3kdik
-set PATH=%PATH%;C:\Program Files\Tesseract-OCR\tesseract.exe
+REM Secrets are read from ml\.env (see .env.example), never set here
+set PATH=%PATH%;C:\Program Files\Tesseract-OCR
 
 REM ---------------------------
 REM Start Uvicorn ML API
@@ -34,7 +34,7 @@ REM ---------------------------
 echo Starting ML Service on port 9000...
 echo =========================================
 
-uvicorn ml_api:app --host 0.0.0.0 --port 9000 --reload
+uvicorn ml_api:app --host 127.0.0.1 --port 9000 --reload --env-file .env
 
 echo -----------------------------------------
 echo Server stopped or crashed.

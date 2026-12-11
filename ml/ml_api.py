@@ -4,9 +4,11 @@ FastAPI microservice for MediCure ML pipeline.
 Updates: Now generates scan_id and saves context to DB for Chatbot.
 """
 
+import hmac
+import os
 import time
 import uuid
-from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi import Depends, FastAPI, File, Header, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Optional
 
@@ -26,14 +28,31 @@ except Exception:
 
 app = FastAPI(title="MediCure ML Service", version="1.1")
 
-# CORS config
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS: this service is internal. Browsers are not allowed unless origins are listed explicitly.
+_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
+if _origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
+
+
+def verify_internal_token(x_internal_token: Optional[str] = Header(default=None)) -> None:
+    """Only the Express backend (which holds the shared secret) may call this service."""
+    expected = os.getenv("ML_INTERNAL_TOKEN", "")
+    if not expected:
+        # fail closed when the service is not configured
+        raise HTTPException(status_code=503, detail="Service not configured.")
+    if not x_internal_token or not hmac.compare_digest(x_internal_token, expected):
+        raise HTTPException(status_code=401, detail="Invalid internal token.")
+
+
+def has_image_signature(data: bytes) -> bool:
+    """Checks magic bytes for JPEG or PNG instead of trusting the file name."""
+    return data.startswith(b"\xff\xd8\xff") or data.startswith(b"\x89PNG\r\n\x1a\n")
 
 pipeline = get_pipeline()
 
@@ -49,8 +68,12 @@ def root():
 # -------------------------------------------------------------------
 # MAIN ENDPOINT: /analyze-image
 # -------------------------------------------------------------------
-@app.post("/analyze-image")
-async def analyze_medicine_image(file: UploadFile = File(...)):
+@app.post("/analyze-image", dependencies=[Depends(verify_internal_token)])
+async def analyze_medicine_image(
+    file: UploadFile = File(...),
+    x_user_id: Optional[str] = Header(default=None),
+    x_patient_id: Optional[str] = Header(default=None),
+):
     """
     Accepts an uploaded image and runs the MediCure pipeline.
     Saves result to DB and returns scan_id for Chatbot integration.
@@ -71,6 +94,8 @@ async def analyze_medicine_image(file: UploadFile = File(...)):
         logger.info(f"Received file: {file.filename}")
 
         img_bytes = await file.read()
+        if not has_image_signature(img_bytes):
+            raise HTTPException(status_code=400, detail="File content is not a JPG/PNG image.")
         start = time.time()
 
         # 1. Run the ML Pipeline
@@ -107,7 +132,7 @@ async def analyze_medicine_image(file: UploadFile = File(...)):
         # 4. Save Scan Result to Database (Chatbot memory)
         # --------------------------------------------------------------
         try:
-            save_scan_result(scan_id, final_med_name, result)
+            save_scan_result(scan_id, final_med_name, result, x_user_id, x_patient_id)
             logger.info(f"Saved scan context to DB: {scan_id} ({final_med_name})")
         except Exception as db_err:
             logger.error(f"Failed to save to DB (Chatbot won't work for this scan): {db_err}")
@@ -123,6 +148,8 @@ async def analyze_medicine_image(file: UploadFile = File(...)):
             "data": result
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error processing image: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Image processing failed.")

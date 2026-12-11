@@ -17,6 +17,12 @@ def init_db():
                  full_details TEXT, 
                  timestamp DATETIME)''')
     
+    # Scans belong to a user and patient (set by the Express backend, never by browsers)
+    existing = {row[1] for row in c.execute("PRAGMA table_info(scans)")}
+    for col in ("user_id", "patient_id"):
+        if col not in existing:
+            c.execute(f"ALTER TABLE scans ADD COLUMN {col} TEXT")
+
     # Table to store Chat History (Long term memory)
     c.execute('''CREATE TABLE IF NOT EXISTS chat_history 
                 (user_id TEXT, 
@@ -27,14 +33,22 @@ def init_db():
     conn.commit()
     conn.close()
 
-def save_scan_result(scan_id: str, medicine_name: str, details_dict: Dict[str, Any]):
+def save_scan_result(
+    scan_id: str,
+    medicine_name: str,
+    details_dict: Dict[str, Any],
+    user_id: Optional[str] = None,
+    patient_id: Optional[str] = None,
+):
     """Saves the OCR/AI result so the chatbot can read it later."""
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
     # Convert dictionary to JSON string for storage
     c.execute(
-        "INSERT OR REPLACE INTO scans VALUES (?, ?, ?, ?)", 
-        (scan_id, medicine_name, json.dumps(details_dict), datetime.datetime.now())
+        "INSERT OR REPLACE INTO scans "
+        "(scan_id, medicine_name, full_details, timestamp, user_id, patient_id) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (scan_id, medicine_name, json.dumps(details_dict), datetime.datetime.now(), user_id, patient_id)
     )
     conn.commit()
     conn.close()

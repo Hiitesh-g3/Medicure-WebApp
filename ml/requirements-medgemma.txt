@@ -1,0 +1,6 @@
+# Only needed when LLM_PROVIDER=medgemma (local fine-tuned weights). Keeps the default image slim.
+-r requirements.txt
+torch
+transformers>=4.39.0
+accelerate
+bitsandbytes

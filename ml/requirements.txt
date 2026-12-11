@@ -1,11 +1,10 @@
 fastapi
 uvicorn
-paddleocr
-pytesseract
-google-generativeai
 python-multipart
-transformers==4.40.0
-torch
+pytesseract
+opencv-python-headless
+numpy
 Pillow
-accelerate
-bitsandbytes
+google-generativeai
+streamlit
+pandas
