@@ -9,7 +9,12 @@ import { validateBody } from "../middlewares/validate.js";
 import Conversation from "../models/Conversation.js";
 import Message from "../models/Message.js";
 import Report from "../models/Report.js";
-import { memoriesForQuestion } from "../services/memoryService.js";
+import { QUEUES } from "../lib/queue.js";
+import { enqueueTask } from "../services/jobService.js";
+import { hasConsent, memoriesForQuestion } from "../services/memoryService.js";
+
+// only messages that state something about the patient are worth a memory-extraction pass
+const SELF_STATEMENT = /\b(allerg\w*|i have|i am on|i take|i'm taking|taking|prescribed|diagnosed|suffer\w*|history of)\b/i;
 
 const router = express.Router();
 
@@ -162,6 +167,16 @@ router.post("/conversations/:id/messages", validateBody(messageSchema), async (r
     conv.lastMessageAt = new Date();
     await conv.save();
     await audit(req, "chat", "Conversation", conv._id);
+
+    if (SELF_STATEMENT.test(req.body.content) && (await hasConsent(req.user._id, conv.patientId))) {
+      await enqueueTask({
+        userId: req.user._id,
+        patientId: conv.patientId,
+        type: QUEUES.MEMORY_EXTRACT,
+        key: `message:${userMessage._id}`,
+        payload: { messageId: String(userMessage._id) },
+      }).catch((e) => console.error("memory enqueue failed:", e.message));
+    }
 
     res.json({ user: messageView(userMessage), assistant: messageView(assistantMessage) });
   } catch (err) {

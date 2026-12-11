@@ -1,3 +1,6 @@
+import { env } from "../config/env.js";
+import Conversation from "../models/Conversation.js";
+import Message from "../models/Message.js";
 import ConsentRecord from "../models/ConsentRecord.js";
 import PatientMemory from "../models/PatientMemory.js";
 
@@ -87,12 +90,74 @@ export async function memoriesForQuestion(userId, patientId, question) {
 
 /** Removes everything derived from a deleted report (values are scrubbed, not just hidden). */
 export async function onReportDeleted(report) {
-  await PatientMemory.updateMany(
-    { ownerUserId: report.ownerUserId, "source.reportId": report._id },
-    {
-      $set: { status: "deleted", deletedAt: new Date() },
-      $unset: { value: "", unit: "", referenceRange: "", name: "", "source.evidence": "" },
-    },
-    { strict: false }
-  );
+  await scrubMemories({ ownerUserId: report.ownerUserId, "source.reportId": report._id, status: { $ne: "deleted" } });
+}
+
+const SCRUB = { value: "", unit: "", referenceRange: "", name: "", "source.evidence": "" };
+
+/** Permanently wipes the content of memories but keeps an id-only tombstone for audit. */
+export async function scrubMemories(filter) {
+  return PatientMemory.updateMany(filter, {
+    $set: { status: "deleted", deletedAt: new Date() },
+    $unset: SCRUB,
+  });
+}
+
+/** Deleting a memory also wipes the older versions it superseded (its whole correction chain). */
+export async function deleteMemoryChain(memory) {
+  const ids = [memory._id];
+  let current = memory;
+  while (current.supersedes) {
+    const prev = await PatientMemory.findOne({ _id: current.supersedes, ownerUserId: memory.ownerUserId });
+    if (!prev) break;
+    ids.push(prev._id);
+    current = prev;
+  }
+  await scrubMemories({ _id: { $in: ids }, ownerUserId: memory.ownerUserId });
+}
+
+export async function recordConsent(userId, patientId, granted) {
+  return ConsentRecord.create({ ownerUserId: userId, patientId, granted });
+}
+
+/** Creates a corrected version; the old one stays as history with status "superseded". */
+export async function supersedeMemory(old, changes) {
+  const next = await PatientMemory.create({
+    ownerUserId: old.ownerUserId,
+    patientId: old.patientId,
+    type: old.type,
+    name: changes.name ?? old.name,
+    value: changes.value ?? old.value,
+    unit: changes.unit ?? old.unit,
+    referenceRange: old.referenceRange,
+    observedAt: changes.observedAt ?? old.observedAt,
+    source: { ...old.source.toObject(), kind: "user_confirmed" },
+    origin: "patient_reported",
+    confidence: 1,
+    status: "confirmed",
+    supersedes: old._id,
+  });
+  old.status = "superseded";
+  await old.save();
+  return next;
+}
+
+/** Applies the retention policy. Returns how many records were removed. */
+export async function applyRetention(now = new Date()) {
+  const out = { memories: 0, conversations: 0 };
+  const dayMs = 24 * 60 * 60 * 1000;
+  if (env.retention.memoryDays > 0) {
+    const cutoff = new Date(now.getTime() - env.retention.memoryDays * dayMs);
+    const res = await scrubMemories({ status: { $ne: "deleted" }, createdAt: { $lt: cutoff } });
+    out.memories = res.modifiedCount;
+  }
+  if (env.retention.conversationDays > 0) {
+    const cutoff = new Date(now.getTime() - env.retention.conversationDays * dayMs);
+    const old = await Conversation.find({ lastMessageAt: { $lt: cutoff } }).select("_id");
+    const ids = old.map((c) => c._id);
+    await Message.deleteMany({ conversationId: { $in: ids } });
+    await Conversation.deleteMany({ _id: { $in: ids } });
+    out.conversations = ids.length;
+  }
+  return out;
 }

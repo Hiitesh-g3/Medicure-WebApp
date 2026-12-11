@@ -11,6 +11,12 @@ let redisProc;
 let workers = [];
 export const mlCalls = [];
 export const mlRequests = [];
+export const lab = (name, value, unit = "g/dL", page = 1) => ({
+  type: "lab_value", name, value, unit, referenceRange: "12.0 - 16.0", page,
+  evidence: `${name} ${value} ${unit} (Ref 12.0 - 16.0)`, confidence: 0.9, verified: true,
+});
+// what the stub ML service returns for memory extraction
+export const mlState = { reportCandidates: [], messageCandidates: [] };
 // tweak per test: fail the next N ML calls with `status`, or delay every reply
 export const mlBehavior = { failTimes: 0, status: 500, delayMs: 0, path: null };
 
@@ -90,6 +96,8 @@ export async function startInfra({ withWorkers = true } = {}) {
         });
       }
       if (path === "/chat/summarize") return send(200, { summary: `summary of ${json().messages.length} messages` });
+      if (path === "/memory/extract-report") return send(200, { candidates: mlState.reportCandidates });
+      if (path === "/memory/extract-message") return send(200, { candidates: mlState.messageCandidates });
       if (path === "/provider") return send(200, { provider: "stub", is_medgemma: false });
       return send(404, { detail: "unknown stub route" });
     });

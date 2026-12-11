@@ -95,3 +95,29 @@ export const serializeJob = (job) => ({
   completedAt: job.completedAt,
   processingMs: job.processingMs,
 });
+
+/**
+ * Queues a job that has no uploaded file (for example memory extraction).
+ * Idempotent per (user, type, key); `force` re-runs a finished or failed one.
+ */
+export async function enqueueTask({ userId, patientId, type, key, payload = {}, force = false }) {
+  const dedupeKey = sha256(`${userId}:${type}:${key}`);
+  const queue = getQueue(type);
+  let job = await Job.findOne({ ownerUserId: userId, dedupeKey });
+  if (job && !(force && ["COMPLETED", "FAILED"].includes(job.status))) return { job, duplicate: true };
+  if (!job) {
+    try {
+      job = await Job.create({ ownerUserId: userId, patientId, type, dedupeKey, payload, maxAttempts: env.queue.attempts });
+    } catch (err) {
+      if (err.code === 11000) return { job: await Job.findOne({ ownerUserId: userId, dedupeKey }), duplicate: true };
+      throw err;
+    }
+  } else {
+    job.set({ status: "QUEUED", error: undefined, result: undefined, attemptsMade: 0, payload });
+    await job.save();
+  }
+  const stale = await queue.getJob(dedupeKey);
+  if (stale) await stale.remove().catch(() => {});
+  await queue.add(type, { jobDocId: String(job._id) }, { ...jobOptions(), jobId: dedupeKey });
+  return { job, duplicate: false };
+}

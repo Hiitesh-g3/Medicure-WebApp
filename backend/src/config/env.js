@@ -62,6 +62,12 @@ export const env = {
   uploadDir: process.env.UPLOAD_DIR || "uploads",
   maxImageBytes: int("MAX_IMAGE_BYTES", 5 * 1024 * 1024),
   maxReportBytes: int("MAX_REPORT_BYTES", 20 * 1024 * 1024),
+  retention: {
+    // 0 disables automatic deletion
+    memoryDays: int("MEMORY_RETENTION_DAYS", 0),
+    conversationDays: int("CONVERSATION_RETENTION_DAYS", 0),
+    sweepIntervalMinutes: int("RETENTION_SWEEP_MINUTES", 60),
+  },
   chat: {
     // recent messages sent verbatim; older ones are folded into a rolling summary
     windowMessages: int("CHAT_WINDOW_MESSAGES", 10),

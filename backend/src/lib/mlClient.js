@@ -72,3 +72,21 @@ export async function getProviderInfo() {
   });
   return res.data;
 }
+
+export async function extractReportMemories({ userId, patientId, reportId }) {
+  const res = await axios.post(
+    `${env.mlServiceUrl}/memory/extract-report`,
+    { report_id: String(reportId) },
+    { headers: internalHeaders(userId, patientId), timeout: 180000 }
+  );
+  return res.data.candidates;
+}
+
+export async function extractMessageMemories({ userId, patientId, text }) {
+  const res = await axios.post(
+    `${env.mlServiceUrl}/memory/extract-message`,
+    { text },
+    { headers: internalHeaders(userId, patientId), timeout: 120000 }
+  );
+  return res.data.candidates;
+}

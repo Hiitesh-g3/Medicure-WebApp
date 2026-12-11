@@ -14,6 +14,7 @@ import medicureRoutes from "./routes/medicure.route.js";
 import patientRoutes from "./routes/patients.route.js";
 import reportRoutes from "./routes/reports.route.js";
 import chatRoutes from "./routes/chat.route.js";
+import memoryRoutes from "./routes/memory.route.js";
 import jobRoutes from "./routes/jobs.route.js";
 import adminRoutes, { queueMetrics } from "./routes/admin.route.js";
 
@@ -80,6 +81,7 @@ export function createApp() {
   app.use("/api/prediction", protectRoute, predictionRouter);
   app.use("/api/reports", protectRoute, reportRoutes);
   app.use("/api/chat", protectRoute, chatRoutes);
+  app.use("/api/memory", protectRoute, memoryRoutes);
   app.use("/api/jobs", protectRoute, jobRoutes);
   app.use("/api/admin", protectRoute, requireAdmin, adminRoutes);
 

@@ -16,7 +16,7 @@ const PatientMemorySchema = new Schema(
     referenceRange: { type: String, trim: true, maxlength: 60 }, // only ever copied from the report itself
     observedAt: Date,
     source: {
-      kind: { type: String, enum: ["report", "user_confirmed"], required: true },
+      kind: { type: String, enum: ["report", "chat", "user_confirmed"], required: true },
       reportId: { type: Schema.Types.ObjectId, ref: "Report" },
       page: Number,
       messageId: { type: Schema.Types.ObjectId, ref: "Message" },
