@@ -23,6 +23,7 @@ const isProd = process.env.NODE_ENV === "production";
 export const env = {
   nodeEnv: process.env.NODE_ENV || "development",
   isProd,
+  isTest: process.env.NODE_ENV === "test",
   port: int("PORT", 3001),
   mongoUri: required("MONGO_URI"),
   jwtSecret: required("JWT_SECRET"),
@@ -42,6 +43,22 @@ export const env = {
   },
   mlInternalToken: process.env.ML_INTERNAL_TOKEN || "",
   mlTimeoutMs: int("ML_TIMEOUT_MS", 300000),
+  get redisUrl() {
+    return process.env.REDIS_URL || "redis://localhost:6379";
+  },
+  queue: {
+    attempts: int("QUEUE_ATTEMPTS", 3),
+    backoffMs: int("QUEUE_BACKOFF_MS", 2000),
+    jobTimeoutMs: int("JOB_TIMEOUT_MS", 330000),
+    keepCompletedSeconds: int("QUEUE_KEEP_COMPLETED_SECONDS", 24 * 3600),
+    keepFailedSeconds: int("QUEUE_KEEP_FAILED_SECONDS", 7 * 24 * 3600),
+    // how many jobs of each queue a worker process runs at once (separate from rate limits)
+    concurrency: {
+      "medicine-scan": int("MEDICINE_SCAN_CONCURRENCY", 2),
+      "report-ingest": int("REPORT_INGEST_CONCURRENCY", 2),
+      "memory-extract": int("MEMORY_EXTRACT_CONCURRENCY", 2),
+    },
+  },
   uploadDir: process.env.UPLOAD_DIR || "uploads",
   maxImageBytes: int("MAX_IMAGE_BYTES", 5 * 1024 * 1024),
   // 32-byte key, hex or base64 encoded, used for AES-256-GCM encryption at rest

@@ -1,11 +1,12 @@
 import request from "supertest";
 import { createApp } from "../src/app.js";
-import { startInfra, stopInfra, clearDb, registerUser, PNG, mlCalls } from "./helpers.js";
+import { startInfra, stopInfra, clearDb, registerUser, PNG, mlCalls, waitForJob } from "./helpers.js";
 
 let app;
 let a;
 let b;
 let aScan;
+let aJob;
 let aPill;
 let aPatient;
 const FAKE_ID = "64b000000000000000000000";
@@ -22,8 +23,11 @@ beforeEach(async () => {
   b = await registerUser(app, "Bob");
 
   const analyze = await a.agent.post("/api/medicure/analyze").attach("image", PNG, "x.png");
-  expect(analyze.status).toBe(200);
-  aScan = analyze.body.historyId;
+  expect(analyze.status).toBe(202);
+  aJob = analyze.body.jobId;
+  const done = await waitForJob(a.agent, aJob);
+  expect(done.status).toBe("COMPLETED");
+  aScan = done.result.historyId;
 
   const pill = await a.agent.post("/api/pill/upload").attach("file", PNG, "pill.png");
   expect(pill.status).toBe(200);
@@ -117,6 +121,13 @@ describe("cross-user access returns 404", () => {
     expect((await a.agent.get(`/api/pill/status/${aPill}`)).status).toBe(200);
   });
 
+  test("jobs", async () => {
+    expect((await a.agent.get(`/api/jobs/${aJob}`)).status).toBe(200);
+    expect((await b.agent.get(`/api/jobs/${aJob}`)).status).toBe(404);
+    expect((await b.agent.get("/api/jobs")).body.data).toHaveLength(0);
+    expect((await b.agent.get("/api/admin/queues")).status).toBe(403);
+  });
+
   test("patient profiles", async () => {
     expect((await b.agent.get(`/api/patients/${aPatient}`)).status).toBe(404);
     expect((await b.agent.patch(`/api/patients/${aPatient}`).send({ displayName: "x" })).status).toBe(404);
@@ -149,10 +160,11 @@ describe("cross-user access returns 404", () => {
 describe("internal ML boundary", () => {
   test("analyze sends the internal token and the authenticated owner, not browser input", async () => {
     mlCalls.length = 0;
-    await a.agent
+    const res = await a.agent
       .post("/api/medicure/analyze")
       .set("X-User-Id", "spoofed")
-      .attach("image", PNG, "x.png");
+      .attach("image", Buffer.concat([PNG, Buffer.from("different")]), "x.png");
+    await waitForJob(a.agent, res.body.jobId);
     const headers = mlCalls.at(-1).headers;
     expect(headers["x-internal-token"]).toBe("test-internal-token");
     expect(headers["x-user-id"]).toBe(a.user._id);

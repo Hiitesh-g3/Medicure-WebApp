@@ -5,13 +5,15 @@ import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { env } from "./config/env.js";
 import { googleAuth } from "./middlewares/googleAuth.js";
-import protectRoute from "./middlewares/auth.middleware.js";
+import protectRoute, { requireAdmin } from "./middlewares/auth.middleware.js";
 import { errorHandler, notFoundHandler } from "./middlewares/errorHandler.js";
 import authRoutes from "./routes/auth.route.js";
 import pillRoutes from "./routes/pill.js";
 import predictionRouter from "./routes/prediction.route.js";
 import medicureRoutes from "./routes/medicure.route.js";
 import patientRoutes from "./routes/patients.route.js";
+import jobRoutes from "./routes/jobs.route.js";
+import adminRoutes, { queueMetrics } from "./routes/admin.route.js";
 
 export function createApp() {
   const app = express();
@@ -56,11 +58,26 @@ export function createApp() {
 
   app.get("/health", (_req, res) => res.json({ status: "ok" }));
 
+  // read by the Streamlit admin dashboard, authenticated with the shared internal token
+  app.get("/internal/queue-metrics", async (req, res, next) => {
+    try {
+      const token = req.get("x-internal-token");
+      if (!env.mlInternalToken || token !== env.mlInternalToken) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      res.json(await queueMetrics());
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.use("/api/auth", authRoutes);
   app.use("/api/patients", protectRoute, patientRoutes);
   app.use("/api/pill", protectRoute, pillRoutes);
   app.use("/api/medicure", protectRoute, medicureRoutes);
   app.use("/api/prediction", protectRoute, predictionRouter);
+  app.use("/api/jobs", protectRoute, jobRoutes);
+  app.use("/api/admin", protectRoute, requireAdmin, adminRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

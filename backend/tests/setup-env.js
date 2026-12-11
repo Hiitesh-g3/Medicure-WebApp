@@ -5,3 +5,5 @@ process.env.ML_INTERNAL_TOKEN = "test-internal-token";
 process.env.CLIENT_URL = "http://localhost:5173";
 process.env.UPLOAD_DIR = `${process.env.TMPDIR || "/tmp"}/medicure-test-uploads`;
 process.env.FILE_ENCRYPTION_KEY = "a".repeat(64);
+process.env.QUEUE_BACKOFF_MS = "50";
+process.env.QUEUE_KEEP_COMPLETED_SECONDS = "60";
