@@ -7,18 +7,18 @@ const LabelSchema = new Schema(
     generic_name: String,
     dose_mg: Number,
     labeled_by: { type: Schema.Types.ObjectId },
-    labeled_by_type: { type: String, enum: ["User", "GUser"] },
     labeled_at: Date,
   },
   { _id: false }
 );
 
 const PillImageSchema = new Schema({
-  user_id: { type: Schema.Types.ObjectId },
-  user_type: { type: String, enum: ["User", "GUser"] },
+  ownerUserId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  patientId: { type: Schema.Types.ObjectId, ref: "PatientProfile", required: true, index: true },
+  // random file name inside the private upload directory (never served statically)
   filename: String,
   original_name: String,
-  path: String,
+  storage_key: String,
   content_type: String,
   size: Number,
   uploaded_at: { type: Date, default: Date.now },
@@ -33,5 +33,4 @@ const PillImageSchema = new Schema({
   confirmed_label: LabelSchema,
 });
 
-const PillImage = mongoose.model("PillImage", PillImageSchema);
-export default PillImage;
+export default mongoose.models.PillImage || mongoose.model("PillImage", PillImageSchema);

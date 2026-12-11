@@ -1,35 +1,46 @@
-import mongoose from "mongoose";
-import GUsers from "../models/googleUsers.js";
-import { generateToken } from "../utils/token.js";
+import User from "../models/User.js";
+import PatientProfile from "../models/PatientProfile.js";
+import { createUserWithProfile, startSession } from "../services/authService.js";
 
+// Runs after passport has verified the Google profile (req.user is the profile).
 export const googleAuth = async (req, res, next) => {
   try {
-    const { email, name, picture } = req.user._json;
+    const profile = req.user?._json || {};
+    const email = profile.email?.toLowerCase();
+    const name = profile.name;
     if (!email || !name) return res.status(400).json({ message: "Insufficient google data" });
-
-    const findUser = await GUsers.findOne({ email });
-
-    let user = findUser;
-    if (!findUser) {
-      const newUser = new GUsers({ email, fullName: name, profilePicture: picture });
-      await newUser.save();
-      user = newUser;
+    if (profile.email_verified === false) {
+      return res.status(400).json({ message: "Google email is not verified" });
     }
 
-    const token = generateToken(user.email);
+    let user = await User.findOne({ email });
+    if (!user) {
+      user = await createUserWithProfile({
+        email,
+        fullName: name,
+        profilePicture: profile.picture || "",
+        authProviders: [{ provider: "google", providerId: profile.sub }],
+      });
+    } else {
+      if (!user.hasProvider("google")) {
+        user.authProviders.push({ provider: "google", providerId: profile.sub });
+      }
+      if (!user.profilePicture && profile.picture) user.profilePicture = profile.picture;
+      await user.save();
+      const hasProfile = await PatientProfile.exists({ ownerUserId: user._id });
+      if (!hasProfile) {
+        await PatientProfile.create({
+          ownerUserId: user._id,
+          displayName: "Self",
+          relation: "self",
+          isDefault: true,
+        });
+      }
+    }
 
-    res.cookie("token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    });
-
-    // for debugging you can also return token in body:
-    // return res.json({ token, user });
-
+    await startSession(res, user, req.get("user-agent"));
     next();
   } catch (error) {
-    console.log(error);
     next(error);
   }
 };

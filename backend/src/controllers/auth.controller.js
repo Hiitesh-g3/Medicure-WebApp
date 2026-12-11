@@ -1,108 +1,86 @@
-import GUsers from "../models/googleUsers.js";
-import Users from "../models/mongoUsers.js";
-import { generateToken } from "../utils/token.js";
+import { z } from "zod";
+import User from "../models/User.js";
+import {
+  clearAuthCookies,
+  createUserWithProfile,
+  endSession,
+  refreshSession,
+  startSession,
+} from "../services/authService.js";
 
-export const registerUser = async (req, res) => {
+export const registerSchema = z
+  .object({
+    fullName: z.string().trim().min(1, "All fields are required"),
+    email: z.string().trim().email("Invalid email format"),
+    password: z.string().min(6, "Password must be at least 6 characters long"),
+    confirmPassword: z.string().min(1, "All fields are required"),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+export const loginSchema = z.object({
+  email: z.string().trim().min(1, "All fields are required"),
+  password: z.string().min(1, "All fields are required"),
+});
+
+export const registerUser = async (req, res, next) => {
   try {
-    const { fullName, email, password, confirmPassword } = req.body;
+    const { fullName, email, password } = req.body;
+    const normalized = email.toLowerCase();
 
-  if (!fullName || !email || !password || !confirmPassword) {
-    return res.status(400).json({ message: "All fields are required" });
-  }
+    if (await User.findOne({ email: normalized })) {
+      return res.status(400).json({ message: "User with this email already exists" });
+    }
 
-  if (password !== confirmPassword) {
-    return res.status(400).json({ message: "Passwords do not match" });
-  }
+    const user = new User({
+      fullName,
+      email: normalized,
+      authProviders: [{ provider: "local", providerId: normalized }],
+    });
+    await user.setPassword(password);
+    await createUserWithProfile(user);
 
-  if (password.length < 6) {
-    return res
-      .status(400)
-      .json({ message: "Password must be at least 6 characters long" });
-  }
-
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  if (!emailRegex.test(email)) {
-    return res.status(400).json({ message: "Invalid email format" });
-  }
-
-  const existingUserG = await GUsers.findOne({email}) ;
-
-  if(existingUserG){
-    return res.status(400).json({message : "User with this email already exists"})
-  }
-
-  const existingUser = await Users.findOne({email}) ;
-
-  if(existingUser){
-    return res.status(400).json({message : "User with this email already exists"})
-  }
-
-  const newUser = new Users({
-    email,
-    fullName,
-    password
-  })
-
-  await newUser.save() ;
-
-  const token = generateToken(newUser.email);
-
-  res.cookie("token",token,{
-    httpOnly : true,
-    secure : true,
-    sameSite : "none"
-  })
-
-  return res.status(201).json({
-    message : "User registered successfully ",
-    user : newUser
-  })
+    await startSession(res, user, req.get("user-agent"));
+    return res.status(201).json({ message: "User registered successfully", user });
   } catch (error) {
-    console.error("Error during login:", error);
-    res.status(500).json({ message: "Internal server error" });
+    next(error);
   }
-
 };
 
-export const loginUser = async (req,res) => {
-    try {
-        const  {email , password} = req.body ;
+export const loginUser = async (req, res, next) => {
+  try {
+    const email = req.body.email.toLowerCase();
+    const user = await User.findOne({ email }).select("+passwordHash");
+    const ok = user && (await user.matchPassword(req.body.password));
+    if (!ok) return res.status(400).json({ message: "Invalid email or password" });
 
-    if(!email || !password){
-        return res.status(400).json({message : "All fields are required"})
-    }
+    await startSession(res, user, req.get("user-agent"));
+    return res.status(200).json({ message: "User login successful", user });
+  } catch (error) {
+    next(error);
+  }
+};
 
-    const user = await Users.findOne({ email });
+export const refreshToken = async (req, res, next) => {
+  try {
+    const user = await refreshSession(req, res);
     if (!user) {
-      return res.status(400).json({ message: "Invalid email or password" });
+      clearAuthCookies(res);
+      return res.status(401).json({ message: "Session expired" });
     }
+    return res.status(200).json({ user });
+  } catch (error) {
+    next(error);
+  }
+};
 
-    const isPasswordCorrect = await user.matchPassword(password);
-    if (!isPasswordCorrect) {
-      return res.status(400).json({ message: "Invalid email or password" });
-    }
-
-    const token = generateToken(user.email);
-    console.log("Token from cookies:", token);
-
-  res.cookie("token",token,{
-    httpOnly : true,
-    secure : true,
-    sameSite : "none"
-  })
-
-  return res.status(201).json({
-    message : "User login successfull ",
-    user : user
-  })
-    } catch (error) {
-        console.error("Error during login:", error);
-        res.status(500).json({ message: "Internal server error" });
-    }
-}
-
-export const logoutUser = (req,res) => {
-    res.clearCookie("token");
-    res.status(200).json({success: "true", message: "Logged out successfully"});
-}
+export const logoutUser = async (req, res, next) => {
+  try {
+    await endSession(req, res);
+    res.status(200).json({ success: true, message: "Logged out successfully" });
+  } catch (error) {
+    next(error);
+  }
+};
