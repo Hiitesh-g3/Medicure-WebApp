@@ -5,6 +5,9 @@ import { useCurrentPage } from "../store/useCurrentPage";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { logoutUser } from "../lib/api";
 import { useAuthUser } from "../hooks/useAuthUser";
+import { usePatient } from "../store/usePatient";
+import PatientSwitcher from "./PatientSwitcher";
+import NoticeBanner from "./NoticeBanner";
 
 const Header = () => {
   // const [currentPage,setCurrentPage] = useState("home");
@@ -17,6 +20,7 @@ const Header = () => {
   const { mutate: logoutMutation } = useMutation({
     mutationFn: logoutUser,
     onSuccess: () => {
+      usePatient.getState().setPatientId(null);
       queryClient.clear();
       queryClient.invalidateQueries({ queryKey: ["authUser"] });
     },
@@ -28,6 +32,7 @@ const Header = () => {
 
   const { currentPage, setCurrentPage } = useCurrentPage();
   return (
+    <>
     <header className="bg-gradient-to-r from-blue-400 via-blue-500 to-green-400 text-white p-3 shadow-lg">
       <div className="container mx-auto flex items-center justify-between">
         <div className="flex items-center space-x-2">
@@ -69,7 +74,7 @@ const Header = () => {
           ))}
         </nav>
         <div className="flex items-center space-x-4">
-          <span className="text-sm">🌐 EN</span>
+          {user && <PatientSwitcher />}
           {user?.profilePicture ? (
             <img
               src={user.profilePicture}
@@ -91,6 +96,8 @@ const Header = () => {
         </div>
       </div>
     </header>
+    <NoticeBanner />
+    </>
   );
 };
 

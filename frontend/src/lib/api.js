@@ -112,3 +112,7 @@ export const deleteMemory = async (id) => (await axiosInstance.delete(`/memory/$
 export const deleteAllMemories = async () => (await axiosInstance.delete("/memory")).data;
 export const getLabTimeline = async (name) =>
   (await axiosInstance.get(`/memory/labs/${encodeURIComponent(name)}/timeline`)).data;
+
+export const listPatients = async () => (await axiosInstance.get("/patients")).data.data;
+
+export const createPatient = async (body) => (await axiosInstance.post("/patients", body)).data.data;
