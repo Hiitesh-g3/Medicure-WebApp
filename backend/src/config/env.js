@@ -1,0 +1,49 @@
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const required = (name) => {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value;
+};
+
+const int = (name, fallback) => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const n = Number.parseInt(raw, 10);
+  if (Number.isNaN(n)) throw new Error(`Environment variable ${name} must be a number`);
+  return n;
+};
+
+const isProd = process.env.NODE_ENV === "production";
+
+export const env = {
+  nodeEnv: process.env.NODE_ENV || "development",
+  isProd,
+  port: int("PORT", 3001),
+  mongoUri: required("MONGO_URI"),
+  jwtSecret: required("JWT_SECRET"),
+  accessTokenTtl: process.env.ACCESS_TOKEN_TTL || "15m",
+  refreshTokenTtlDays: int("REFRESH_TOKEN_TTL_DAYS", 7),
+  clientUrl: process.env.CLIENT_URL || "http://localhost:5173",
+  apiPublicUrl: process.env.API_PUBLIC_URL || "http://localhost:3001",
+  cookieSameSite: process.env.COOKIE_SAMESITE || (isProd ? "none" : "lax"),
+  cookieSecure: process.env.COOKIE_SECURE
+    ? process.env.COOKIE_SECURE === "true"
+    : isProd,
+  googleClientId: process.env.GOOGLE_CLIENT_ID || "",
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+  // read lazily so the value can be set after startup (tests start a stub ML service)
+  get mlServiceUrl() {
+    return process.env.ML_SERVICE_URL || "http://localhost:9000";
+  },
+  mlInternalToken: process.env.ML_INTERNAL_TOKEN || "",
+  mlTimeoutMs: int("ML_TIMEOUT_MS", 300000),
+  uploadDir: process.env.UPLOAD_DIR || "uploads",
+  maxImageBytes: int("MAX_IMAGE_BYTES", 5 * 1024 * 1024),
+  // 32-byte key, hex or base64 encoded, used for AES-256-GCM encryption at rest
+  fileEncryptionKey: process.env.FILE_ENCRYPTION_KEY || "",
+};
